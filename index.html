@@ -171,7 +171,7 @@
     }
     .card:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
     .card-body { padding: 12px 14px; }
-    .card-media { width: 100%; max-height: 220px; object-fit: cover; display: block; background: var(--surface-variant); }
+    .card-media { width: 100%; max-height: 440px; object-fit: contain; display: block; background: #0f1115; }
     .grid-list .card-media { height: 145px; }
     .card-title { font-size: var(--title-size); font-weight: 700; margin: 0 0 4px; line-height: 1.3; }
     .card-desc { font-size: var(--desc-size); color: var(--text-muted); margin: 0; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
@@ -1431,7 +1431,11 @@
     if (!doc || !doc.meta) return;
     await ensureFolders();
     const name = `board_${doc.meta.id}.json`;
-    const fid = await uploadJsonFile(name, boardsFolderId, boardFileIds[doc.meta.id], doc);
+    const firstPageObjs = (doc.pages && doc.pages[0] && Array.isArray(doc.pages[0].objects)) ? doc.pages[0].objects : [];
+    const payloadToUpload = Object.assign({}, doc, {
+      objects: firstPageObjs.map((o, idx) => webObjToAndroid(o, doc.meta.id, idx))
+    });
+    const fid = await uploadJsonFile(name, boardsFolderId, boardFileIds[doc.meta.id], payloadToUpload);
     boardFileIds[doc.meta.id] = fid;
     const idx = boardsMeta.findIndex(b => b.id === doc.meta.id);
     doc.meta.updatedAt = Date.now();
@@ -2005,20 +2009,174 @@
   function curObjs() { return curPage().objects; }
   function findObj(id) { return curObjs().find(o => o.id === id); }
 
+  function argbToHex(argb, fallback = "#0D99FF") {
+    if (typeof argb !== "number" || !isFinite(argb)) return fallback;
+    const hex = (argb >>> 0).toString(16).padStart(8, "0").slice(2);
+    return "#" + hex.toUpperCase();
+  }
+  function hexToArgb(hex, fallback = -15836594) {
+    if (typeof hex !== "string") return fallback;
+    const clean = hex.trim().replace(/^#/, "");
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+    return ((0xFF000000 | parseInt(clean, 16)) >> 0);
+  }
+  function pathBasename(p) {
+    if (!p || typeof p !== "string") return null;
+    const clean = p.trim();
+    if (!clean || clean === "null" || clean.startsWith("content://")) return null;
+    const parts = clean.split(/[\/\\]/);
+    const name = parts[parts.length - 1];
+    return name && name !== "null" ? name : null;
+  }
+  function androidObjToWeb(o) {
+    const rawType = String(o.type || "RECT").toUpperCase();
+    const isAndroid = ("fillColorArgb" in o) || ("strokeColorArgb" in o) || ("shapeKind" in o);
+    const sk = String(o.shapeKind || "").toUpperCase();
+    let webType = rawType;
+    if (rawType === "SHAPE") {
+      webType = (sk === "CIRCLE" || sk === "OVAL" || sk === "ELLIPSE") ? "ELLIPSE"
+        : (sk === "TRIANGLE" || sk === "POLYGON") ? "POLYGON"
+        : "RECT";
+    } else if (rawType === "STICKY_NOTE") {
+      webType = "STICKY";
+    } else if (rawType === "CONNECTOR") {
+      webType = "ARROW";
+    } else if (rawType === "STROKE") {
+      webType = "PEN";
+    }
+    const rawOp = (o.opacity !== undefined && o.opacity !== null) ? Number(o.opacity) : 100;
+    const webOp = (isAndroid && rawOp <= 1.0) ? Math.round(rawOp * 100) : rawOp;
+    const fillHex = (typeof o.fill === "string" && o.fill.startsWith("#"))
+      ? o.fill
+      : ("fillColorArgb" in o ? argbToHex(o.fillColorArgb, webType === "STICKY" ? "#FFF59D" : webType === "FRAME" ? "#FFFFFF" : "#0D99FF")
+      : (webType === "STICKY" ? "#FFF59D" : webType === "FRAME" ? "#FFFFFF" : "#0D99FF"));
+    const strokeHex = (typeof o.stroke === "string" && o.stroke.startsWith("#"))
+      ? o.stroke
+      : ("strokeColorArgb" in o ? argbToHex(o.strokeColorArgb, "#0E5A4E") : "#0E5A4E");
+    const textHex = (typeof o.textColor === "string" && o.textColor.startsWith("#"))
+      ? o.textColor
+      : ("textColorArgb" in o ? argbToHex(o.textColorArgb, "#1F2937") : "#1F2937");
+    const mFile = pathBasename(o.mediaFile) || pathBasename(o.mediaPath);
+    const out = {
+      id: o.id || uid("o"),
+      type: webType,
+      name: o.name || o.label || rawType || "Layer",
+      x: Number(o.x ?? 80),
+      y: Number(o.y ?? 120),
+      w: Math.max(4, Number(o.w ?? o.width ?? 180)),
+      h: Math.max(4, Number(o.h ?? o.height ?? 120)),
+      rotation: Number(o.rotation || 0),
+      opacity: Math.max(0, Math.min(100, webOp)),
+      radius: Number(o.radius ?? o.cornerRadius ?? 0),
+      fill: webType === "TEXT" ? textHex : fillHex,
+      stroke: strokeHex,
+      strokeWidth: Number(o.strokeWidth ?? (webType === "ARROW" || webType === "PEN" ? 3 : 0)),
+      text: o.text || "",
+      textColor: textHex,
+      fontSize: Number(o.fontSize ?? o.fontSizeSp ?? (webType === "TEXT" ? 20 : 14)),
+      fontFamily: o.fontFamily || "Inter",
+      fontWeight: o.bold ? 700 : Number(o.fontWeight || 500),
+      locked: !!o.locked,
+      hidden: o.visible === false ? true : !!o.hidden,
+      mediaFile: mFile,
+      src: o.src || null
+    };
+    if (webType === "ARROW") {
+      out.x1 = Number(o.x1 ?? o.x ?? 80);
+      out.y1 = Number(o.y1 ?? o.y ?? 120);
+      out.x2 = Number(o.x2 ?? o.endX ?? (out.x1 + 160));
+      out.y2 = Number(o.y2 ?? o.endY ?? out.y1);
+      out.fromObjectId = o.fromObjectId || null;
+      out.toObjectId = o.toObjectId || null;
+      out.route = o.route || "straight";
+      out.endCap = o.endCap || "arrow";
+      out.startCap = o.startCap || "none";
+      const minX = Math.min(out.x1, out.x2), minY = Math.min(out.y1, out.y2);
+      out.x = minX; out.y = minY;
+      out.w = Math.max(12, Math.abs(out.x2 - out.x1));
+      out.h = Math.max(12, Math.abs(out.y2 - out.y1));
+    }
+    if (webType === "PEN" && Array.isArray(o.points) && o.points.length) {
+      const xs = o.points.map(pt => Number(pt.x || 0));
+      const ys = o.points.map(pt => Number(pt.y || 0));
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const pad = 6;
+      out.x = minX - pad; out.y = minY - pad;
+      out.w = Math.max(16, (maxX - minX) + pad * 2);
+      out.h = Math.max(16, (maxY - minY) + pad * 2);
+      out.points = o.points.map(pt => ({ x: Number(pt.x || 0) - out.x, y: Number(pt.y || 0) - out.y }));
+    }
+    return out;
+  }
+  function webObjToAndroid(o, boardId, zIndex) {
+    const wt = String(o.type || "RECT").toUpperCase();
+    let aType = "SHAPE";
+    let shapeKind = "ROUNDED_RECT";
+    if (wt === "ELLIPSE") { aType = "SHAPE"; shapeKind = "CIRCLE"; }
+    else if (wt === "POLYGON") { aType = "SHAPE"; shapeKind = "TRIANGLE"; }
+    else if (wt === "STICKY") { aType = "STICKY_NOTE"; }
+    else if (wt === "TEXT") { aType = "TEXT"; }
+    else if (wt === "FRAME" || wt === "SECTION") { aType = "FRAME"; }
+    else if (wt === "IMAGE") { aType = "IMAGE"; }
+    else if (wt === "AUDIO") { aType = "AUDIO"; }
+    else if (wt === "ARROW" || wt === "LINE") { aType = "CONNECTOR"; shapeKind = "ARROW"; }
+    else if (wt === "PEN") { aType = "STROKE"; }
+    const absPts = (wt === "PEN" && Array.isArray(o.points))
+      ? o.points.map(pt => ({ x: Number(o.x || 0) + Number(pt.x || 0), y: Number(o.y || 0) + Number(pt.y || 0) }))
+      : [];
+    return {
+      id: o.id,
+      boardId: boardId || "",
+      type: aType,
+      x: Number(o.x || 0),
+      y: Number(o.y || 0),
+      width: Number(o.w || 160),
+      height: Number(o.h || 100),
+      rotation: Number(o.rotation || 0),
+      zIndex: zIndex,
+      locked: !!o.locked,
+      visible: !o.hidden,
+      label: o.name || "",
+      text: o.text || "",
+      fillColorArgb: hexToArgb(o.fill || "#0D99FF"),
+      textColorArgb: hexToArgb(wt === "TEXT" ? (o.fill || "#1A1C1B") : (o.textColor || "#1A1C1B"), -15066085),
+      strokeColorArgb: hexToArgb(o.stroke || "#0E5A4E", -15836594),
+      strokeWidth: Number(o.strokeWidth || 0),
+      opacity: Math.max(0, Math.min(1, Number(o.opacity ?? 100) / 100)),
+      cornerRadius: Number(o.radius || 0),
+      fontSizeSp: Number(o.fontSize || 18),
+      fontFamily: "DEFAULT",
+      bold: Number(o.fontWeight || 400) >= 600,
+      italic: false,
+      shapeKind: shapeKind,
+      mediaPath: o.mediaFile || "",
+      mediaFile: o.mediaFile || "",
+      fromObjectId: o.fromObjectId || "",
+      toObjectId: o.toObjectId || "",
+      endX: Number(o.x2 ?? (Number(o.x || 0) + Number(o.w || 160))),
+      endY: Number(o.y2 ?? Number(o.y || 0)),
+      points: absPts,
+      comment: "",
+      groupId: o.groupId || "",
+      mergedIntoId: "",
+      createdAt: Number(o.createdAt || Date.now()),
+      updatedAt: Date.now()
+    };
+  }
   function normalizeBoardDoc(raw, fallbackMeta) {
     if (raw && Array.isArray(raw.pages) && raw.pages.length) {
       raw.meta = Object.assign({}, fallbackMeta, raw.meta || {});
-      raw.pages.forEach(p => { p.objects = p.objects || []; p.comments = p.comments || []; p.bg = p.bg || "#E5E5E5"; });
+      raw.pages.forEach(p => {
+        p.objects = (p.objects || []).map(o => ("fillColorArgb" in o || o.type === "SHAPE" || o.type === "STICKY_NOTE" || o.type === "CONNECTOR" || o.type === "STROKE") ? androidObjToWeb(o) : o);
+        p.comments = p.comments || [];
+        p.bg = p.bg || "#E5E5E5";
+      });
       return raw;
     }
-    // Upgrade legacy v1 boards cleanly
-    const legacyObjs = (raw && Array.isArray(raw.objects)) ? raw.objects.map(o => ({
-      id: o.id || uid("o"), type: o.type || "RECT", name: o.name || o.type || "Layer",
-      x: o.x || 100, y: o.y || 100, w: o.w || o.width || 160, h: o.h || o.height || 100,
-      text: o.text || "", fill: typeof o.fill === "string" ? o.fill : "#FFFFFF",
-      opacity: o.opacity ?? 100, rotation: o.rotation || 0, radius: o.radius || 0
-    })) : [];
-    return { version: 2, meta: fallbackMeta, pages: [{ id: uid("p"), name: "Page 1", bg: "#E5E5E5", objects: legacyObjs, comments: [] }] };
+    const legacyObjs = (raw && Array.isArray(raw.objects)) ? raw.objects.map(androidObjToWeb) : [];
+    const bgHex = (raw && raw.meta && typeof raw.meta.bg === "number") ? argbToHex(raw.meta.bg, "#F7F4EE") : "#E5E5E5";
+    return { version: 2, meta: Object.assign({}, fallbackMeta, (raw && raw.meta) || {}), pages: [{ id: uid("p"), name: "Page 1", bg: bgHex, objects: legacyObjs, comments: [] }] };
   }
 
   async function openBoardEditor(id, preloaded = null) {
