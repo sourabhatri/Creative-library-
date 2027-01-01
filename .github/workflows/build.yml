@@ -40,4 +40,5 @@ jobs:
           path: MyCreativeLibrary/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Print Debug SHA-1
-        run: keytool -printcert -jarfile MyCreativeLibrary/app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA1:"
+        working-directory: MyCreativeLibrary
+        run: gradle signingReport
