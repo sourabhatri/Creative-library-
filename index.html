@@ -584,6 +584,37 @@
       #boardEditorView { grid-template-columns: 0px 1fr 0px; }
       .bh-search { width: 140px; }
     }
+  
+    /* Magnetic connector dots & endpoint handles */
+    .fg-magnet-dot {
+      position: absolute; width: 10px; height: 10px; border-radius: 50%;
+      background: #FFFFFF; border: 2px solid var(--fg-accent);
+      transform: translate(-50%, -50%); pointer-events: none; z-index: 840;
+      box-shadow: 0 0 0 2px rgba(13,153,255,0.22);
+    }
+    .fg-magnet-dot.hot { background: var(--fg-accent); transform: translate(-50%, -50%) scale(1.35); }
+    .fg-conn-handle {
+      position: absolute; width: 12px; height: 12px; border-radius: 50%;
+      background: #FFFFFF; border: 2px solid var(--fg-accent);
+      transform: translate(-50%, -50%); cursor: grab; pointer-events: auto; z-index: 880;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+    .fg-conn-handle:hover { background: var(--fg-accent); }
+    .fg-conn-label {
+      position: absolute; transform: translate(-50%, -50%);
+      background: var(--fg-bg); color: #fff; font-size: 11px; font-weight: 500;
+      padding: 2px 7px; border-radius: 6px; white-space: nowrap; pointer-events: auto;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.22); cursor: text;
+    }
+    .fg-guide-x { position: absolute; width: 1px; background: #F24822; pointer-events: none; z-index: 855; }
+    .fg-guide-y { position: absolute; height: 1px; background: #F24822; pointer-events: none; z-index: 855; }
+    #fgCtxMenu {
+      position: fixed; min-width: 196px; background: var(--fg-bg); border: 1px solid var(--fg-border);
+      border-radius: 10px; padding: 5px; box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+      display: none; z-index: 300; color: #fff;
+    }
+    #fgCtxMenu.open { display: block; }
+    .fg-input-lbl.scrub { cursor: ew-resize; }
   </style>
 </head>
 <body>
@@ -825,8 +856,10 @@
             <button class="fg-tool-chev" data-fly="flyShapes" title="Shapes & media"><svg class="ico ico-xs" style="width:11px;height:11px;" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
             <div class="fg-flyout" id="flyShapes">
               <button class="fg-fly-item" data-pick-tool="RECT">Rectangle <span class="fg-fly-sc">R</span></button>
-              <button class="fg-fly-item" data-pick-tool="LINE">Line <span class="fg-fly-sc">L</span></button>
-              <button class="fg-fly-item" data-pick-tool="ARROW">Arrow <span class="fg-fly-sc">Shift+L</span></button>
+              <button class="fg-fly-item" data-pick-tool="LINE">Straight Line <span class="fg-fly-sc">L</span></button>
+              <button class="fg-fly-item" data-pick-tool="ARROW">Straight Arrow <span class="fg-fly-sc">Shift+L</span></button>
+              <button class="fg-fly-item" data-pick-tool="ELBOW_ARROW">Elbowed Arrow <span class="fg-fly-sc">X</span></button>
+              <button class="fg-fly-item" data-pick-tool="CURVED_ARROW">Curved Arrow</button>
               <button class="fg-fly-item" data-pick-tool="ELLIPSE">Ellipse <span class="fg-fly-sc">O</span></button>
               <button class="fg-fly-item" data-pick-tool="POLYGON">Polygon</button>
               <button class="fg-fly-item" data-pick-tool="STAR">Star</button>
@@ -1077,6 +1110,25 @@
     </div>
   </dialog>
 
+  <!-- CANVAS CONTEXT MENU -->
+  <div id="fgCtxMenu">
+    <button class="fg-fly-item" data-ctx="dup">Duplicate <span class="fg-fly-sc">Ctrl+D</span></button>
+    <div class="menu-sep" style="background:var(--fg-border)"></div>
+    <button class="fg-fly-item" data-ctx="front">Bring to front <span class="fg-fly-sc">]</span></button>
+    <button class="fg-fly-item" data-ctx="fwd">Bring forward <span class="fg-fly-sc">Ctrl+]</span></button>
+    <button class="fg-fly-item" data-ctx="bwd">Send backward <span class="fg-fly-sc">Ctrl+[</span></button>
+    <button class="fg-fly-item" data-ctx="back">Send to back <span class="fg-fly-sc">[</span></button>
+    <div class="menu-sep" style="background:var(--fg-border)"></div>
+    <button class="fg-fly-item" data-ctx="group">Group <span class="fg-fly-sc">Ctrl+G</span></button>
+    <button class="fg-fly-item" data-ctx="ungroup">Ungroup <span class="fg-fly-sc">⇧Ctrl+G</span></button>
+    <button class="fg-fly-item" data-ctx="lock">Lock / Unlock <span class="fg-fly-sc">⇧Ctrl+L</span></button>
+    <button class="fg-fly-item" data-ctx="hide">Hide layer <span class="fg-fly-sc">⇧Ctrl+H</span></button>
+    <button class="fg-fly-item" data-ctx="fliph">Flip horizontal <span class="fg-fly-sc">⇧H</span></button>
+    <button class="fg-fly-item" data-ctx="flipv">Flip vertical <span class="fg-fly-sc">⇧V</span></button>
+    <div class="menu-sep" style="background:var(--fg-border)"></div>
+    <button class="fg-fly-item" data-ctx="del" style="color:#ff7b72;">Delete <span class="fg-fly-sc">Del</span></button>
+  </div>
+
 <script>
 (() => {
   const CLIENT_ID = "82876694784-c765baqf20amgc5ve2gph936i6i7v27f.apps.googleusercontent.com";
@@ -1192,7 +1244,7 @@
 
   // Helpers
   function closeAllMenus() {
-    document.querySelectorAll(".dropdown, .fg-flyout, .fg-menu").forEach(el => el.classList.remove("open"));
+    document.querySelectorAll(".dropdown, .fg-flyout, .fg-menu, #fgCtxMenu").forEach(el => el.classList.remove("open"));
   }
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".menu-anchor") && !e.target.closest(".fg-tool-group")) closeAllMenus();
@@ -1896,7 +1948,7 @@
   let panX = 40, panY = 30, zoom = 1, showGrid = true;
   let undoStack = [], redoStack = [], saveTimer = null;
   let savedSwatches = JSON.parse(localStorage.getItem("mcl_fg_swatches") || '["#0E5A4E","#0D99FF","#111827","#FFFFFF","#F59E0B","#EF4444","#10B981","#8B5CF6","#FFF59D","#E5E7EB"]');
-  let penPoints = [], spaceDown = false, altDown = false, hoverNodeId = null;
+  let penPoints = [], spaceDown = false, altDown = false, hoverNodeId = null, activeGuides = [], activeMagnets = [], hotMagnet = null;
 
   function toast(msg) {
     const el = $("fgToast"); el.textContent = msg; el.style.display = "block";
@@ -1981,7 +2033,7 @@
       const bt = b.dataset.tool;
       const match = bt === tool || (bt === "SELECT" && (tool === "HAND" || tool === "SCALE")) ||
         (bt === "FRAME" && tool === "SECTION") ||
-        (bt === "RECT" && ["LINE","ARROW","ELLIPSE","POLYGON","STAR"].includes(tool)) ||
+        (bt === "RECT" && ["LINE","ARROW","ELBOW_ARROW","CURVED_ARROW","ELLIPSE","POLYGON","STAR"].includes(tool)) ||
         (bt === "BRUSH" && tool === "PEN");
       b.classList.toggle("active", match);
     });
@@ -2270,8 +2322,122 @@
     };
   }
 
+    // =====================================================================
+  // FIGMA CONNECTORS (Straight / Elbowed / Curved + Magnets) & SMART GUIDES
+  // =====================================================================
+  function isConnector(o) { return o && (o.type === "LINE" || o.type === "ARROW" || o.type === "ELBOW_ARROW" || o.type === "CURVED_ARROW"); }
+  function getNodeMagnets(o) {
+    if (!o || isConnector(o) || o.hidden) return [];
+    const w = o.w || 100, h = o.h || 60;
+    return [
+      { nodeId: o.id, magnet: "TOP", x: o.x + w/2, y: o.y },
+      { nodeId: o.id, magnet: "RIGHT", x: o.x + w, y: o.y + h/2 },
+      { nodeId: o.id, magnet: "BOTTOM", x: o.x + w/2, y: o.y + h },
+      { nodeId: o.id, magnet: "LEFT", x: o.x, y: o.y + h/2 }
+    ];
+  }
+  function resolveEndpoint(ep, fallbackX, fallbackY) {
+    if (ep && ep.nodeId) {
+      const n = findObj(ep.nodeId);
+      if (n && !n.hidden) {
+        const ms = getNodeMagnets(n);
+        const found = ms.find(m => m.magnet === ep.magnet);
+        if (found) return { x: found.x, y: found.y, magnet: ep.magnet, nodeId: ep.nodeId };
+        return { x: n.x + (n.w||0)/2, y: n.y + (n.h||0)/2, magnet: "CENTER", nodeId: ep.nodeId };
+      }
+    }
+    return { x: ep?.x ?? fallbackX, y: ep?.y ?? fallbackY, magnet: "NONE", nodeId: null };
+  }
+  function getConnectorEndpoints(o) {
+    const s = resolveEndpoint(o.start, o.x, o.y);
+    const e = resolveEndpoint(o.end, o.x + (o.w||120), o.y + (o.h||40));
+    return { s, e };
+  }
+  function findNearestMagnet(wx, wy, excludeId = null) {
+    const thresh = 20 / zoom;
+    let best = null, bestD = thresh;
+    curObjs().forEach(n => {
+      if (n.id === excludeId || isConnector(n) || n.hidden) return;
+      getNodeMagnets(n).forEach(m => {
+        const d = Math.hypot(wx - m.x, wy - m.y);
+        if (d < bestD) { bestD = d; best = m; }
+      });
+    });
+    return best;
+  }
+  function buildConnectorPath(o, x1, y1, x2, y2, sMag, eMag) {
+    const lt = o.lineType || (o.type === "ELBOW_ARROW" ? "ELBOW" : o.type === "CURVED_ARROW" ? "CURVED" : "STRAIGHT");
+    if (lt === "CURVED") {
+      const dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+      const off = Math.max(40, Math.min(180, Math.max(dx, dy) * 0.45));
+      let c1x = x1, c1y = y1, c2x = x2, c2y = y2;
+      if (sMag === "RIGHT") c1x += off; else if (sMag === "LEFT") c1x -= off; else if (sMag === "TOP") c1y -= off; else if (sMag === "BOTTOM") c1y += off; else c1x += (x2 >= x1 ? off : -off);
+      if (eMag === "RIGHT") c2x += off; else if (eMag === "LEFT") c2x -= off; else if (eMag === "TOP") c2y -= off; else if (eMag === "BOTTOM") c2y += off; else c2x -= (x2 >= x1 ? off : -off);
+      return { d: `M${x1},${y1} C${c1x},${c1y} ${c2x},${c2y} ${x2},${y2}`, mx: (x1+3*c1x+3*c2x+x2)/8, my: (y1+3*c1y+3*c2y+y2)/8 };
+    }
+    if (lt === "ELBOW") {
+      const horiz = (sMag === "LEFT" || sMag === "RIGHT") || (!sMag || sMag === "NONE") && Math.abs(x2 - x1) >= Math.abs(y2 - y1);
+      if (horiz) {
+        const midX = (x1 + x2) / 2;
+        return { d: `M${x1},${y1} L${midX},${y1} L${midX},${y2} L${x2},${y2}`, mx: midX, my: (y1+y2)/2 };
+      } else {
+        const midY = (y1 + y2) / 2;
+        return { d: `M${x1},${y1} L${x1},${midY} L${x2},${midY} L${x2},${y2}`, mx: (x1+x2)/2, my: midY };
+      }
+    }
+    return { d: `M${x1},${y1} L${x2},${y2}`, mx: (x1+x2)/2, my: (y1+y2)/2 };
+  }
+  function makeCapMarker(id, cap, color, isStart) {
+    if (!cap || cap === "NONE") return "";
+    const orient = isStart ? "auto-start-reverse" : "auto";
+    if (cap === "LINE_ARROW") return `<marker id="${id}" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="${orient}"><path d="M2,1.5 L10,6 L2,10.5" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
+    if (cap === "TRIANGLE") return `<marker id="${id}" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="${orient}"><path d="M1,1 L10,5.5 L1,10 Z" fill="${color}"/></marker>`;
+    if (cap === "DIAMOND") return `<marker id="${id}" markerWidth="12" markerHeight="12" refX="6" refY="6" orient="${orient}"><path d="M1,6 L6,1 L11,6 L6,11 Z" fill="${color}"/></marker>`;
+    if (cap === "CIRCLE") return `<marker id="${id}" markerWidth="10" markerHeight="10" refX="5" refY="5" orient="${orient}"><circle cx="5" cy="5" r="3.6" fill="${color}"/></marker>`;
+    return "";
+  }
+  function syncConnectorBounds() {
+    curObjs().forEach(o => {
+      if (!isConnector(o)) return;
+      const { s, e } = getConnectorEndpoints(o);
+      o.x = Math.min(s.x, e.x);
+      o.y = Math.min(s.y, e.y);
+      o.w = Math.max(12, Math.abs(e.x - s.x));
+      o.h = Math.max(12, Math.abs(e.y - s.y));
+    });
+  }
+
+  // Magnetic Smart Alignment Guides (Figma-style red snap lines)
+  function computeMagneticSnap(selIds, tryX, tryY, w, h) {
+    const thresh = 6 / zoom;
+    const guides = [];
+    let snapDx = 0, snapDy = 0, bestDx = thresh + 1, bestDy = thresh + 1;
+    const myXs = [tryX, tryX + w/2, tryX + w];
+    const myYs = [tryY, tryY + h/2, tryY + h];
+    let hitGuideX = null, hitGuideY = null;
+
+    curObjs().forEach(n => {
+      if (selIds.includes(n.id) || n.hidden || isConnector(n)) return;
+      const nw = n.w || 100, nh = n.h || 60;
+      const nXs = [n.x, n.x + nw/2, n.x + nw];
+      const nYs = [n.y, n.y + nh/2, n.y + nh];
+      myXs.forEach(mx => nXs.forEach(nx => {
+        const d = nx - mx;
+        if (Math.abs(d) < bestDx) { bestDx = Math.abs(d); snapDx = d; hitGuideX = { axis: "x", val: nx, y1: Math.min(tryY, n.y) - 20, y2: Math.max(tryY+h, n.y+nh) + 20 }; }
+      }));
+      myYs.forEach(my => nYs.forEach(ny => {
+        const d = ny - my;
+        if (Math.abs(d) < bestDy) { bestDy = Math.abs(d); snapDy = d; hitGuideY = { axis: "y", val: ny, x1: Math.min(tryX, n.x) - 20, x2: Math.max(tryX+w, n.x+nw) + 20 }; }
+      }));
+    });
+    if (hitGuideX) guides.push(hitGuideX);
+    if (hitGuideY) guides.push(hitGuideY);
+    return { dx: bestDx <= thresh ? snapDx : 0, dy: bestDy <= thresh ? snapDy : 0, guides };
+  }
+
   function renderCanvas() {
     const pg = curPage();
+    syncConnectorBounds();
     $("fgStage").style.backgroundColor = pg.bg || "#E5E5E5";
     const world = $("fgWorld"); world.innerHTML = "";
 
@@ -2336,10 +2502,27 @@
         if (o.src) img.src = o.src;
         else if (o.mediaFile) getMediaUrl(o.mediaFile).then(u => { if (u) img.src = u; });
         el.appendChild(img);
-      } else if (o.type === "LINE" || o.type === "ARROW") {
-        const w = Math.max(10, o.w || 100), h = Math.max(10, o.h || 20);
-        const marker = o.type === "ARROW" ? `<defs><marker id="ar_${o.id}" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="${o.stroke||"#1F2937"}"/></marker></defs>` : "";
-        el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:100%;overflow:visible;">${marker}<line x1="0" y1="0" x2="${w}" y2="${h}" stroke="${o.stroke||"#1F2937"}" stroke-width="${o.strokeWidth||2}" stroke-dasharray="${o.strokeStyle==="dashed"?"6 4":""}" ${o.type==="ARROW"?`marker-end="url(#ar_${o.id})"`:""}/></svg>`;
+      } else if (isConnector(o)) {
+        const { s, e } = getConnectorEndpoints(o);
+        const color = o.stroke || "#1F2937";
+        const sw = o.strokeWidth || 2;
+        const startCap = o.startCap || "NONE";
+        const endCap = o.endCap || (o.type === "LINE" ? "NONE" : "LINE_ARROW");
+        const x1 = s.x - o.x, y1 = s.y - o.y, x2 = e.x - o.x, y2 = e.y - o.y;
+        const { d, mx, my } = buildConnectorPath(o, x1, y1, x2, y2, s.magnet, e.magnet);
+        const dash = o.strokeStyle === "dashed" ? "8 5" : o.strokeStyle === "dotted" ? "2 5" : "";
+        const mStart = makeCapMarker(`ms_${o.id}`, startCap, color, true);
+        const mEnd = makeCapMarker(`me_${o.id}`, endCap, color, false);
+        el.style.pointerEvents = "none";
+        el.innerHTML = `<svg style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;"><defs>${mStart}${mEnd}</defs>
+          <path d="${d}" fill="none" stroke="transparent" stroke-width="14" style="pointer-events:stroke;cursor:pointer;" data-conn-hit="${o.id}"/>
+          <path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-dasharray="${dash}" stroke-linecap="round" stroke-linejoin="round" ${startCap!=="NONE"?`marker-start="url(#ms_${o.id})"`:""} ${endCap!=="NONE"?`marker-end="url(#me_${o.id})"`:""}/></svg>`;
+        if (o.label) {
+          const lb = document.createElement("div"); lb.className = "fg-conn-label";
+          lb.style.left = mx + "px"; lb.style.top = my + "px"; lb.textContent = o.label;
+          lb.ondblclick = (ev) => { ev.stopPropagation(); const nl = prompt("Connector label:", o.label||""); if (nl !== null) { pushUndo(); o.label = nl; renderCanvas(); } };
+          el.appendChild(lb);
+        }
       } else if ((o.type === "BRUSH" || o.type === "PEN") && Array.isArray(o.points) && o.points.length > 1) {
         const d = o.points.map((p, i) => `${i===0?"M":"L"}${p[0]},${p[1]}`).join(" ") + (o.closed ? " Z" : "");
         el.innerHTML = `<svg viewBox="0 0 ${Math.max(4,o.w)} ${Math.max(4,o.h)}" style="width:100%;height:100%;overflow:visible;"><path d="${d}" fill="${o.closed ? (o.fill||"none") : "none"}" stroke="${o.stroke||"#0E5A4E"}" stroke-width="${o.strokeWidth||3}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -2381,7 +2564,39 @@
   function renderOverlays() {
     const ov = $("fgOverlayLayer"); ov.innerHTML = "";
     const sel = curObjs().filter(o => selectedIds.includes(o.id) && !o.hidden);
+    // Draw active red magnetic smart guides
+    activeGuides.forEach(g => {
+      const gl = document.createElement("div");
+      if (g.axis === "x") {
+        gl.className = "fg-guide-x";
+        gl.style.cssText = `left:${g.val*zoom+panX}px;top:${g.y1*zoom+panY}px;height:${(g.y2-g.y1)*zoom}px;`;
+      } else {
+        gl.className = "fg-guide-y";
+        gl.style.cssText = `top:${g.val*zoom+panY}px;left:${g.x1*zoom+panX}px;width:${(g.x2-g.x1)*zoom}px;`;
+      }
+      ov.appendChild(gl);
+    });
+    // Draw connector magnet dots when dragging/creating connectors
+    activeMagnets.forEach(m => {
+      const md = document.createElement("div");
+      md.className = "fg-magnet-dot" + (hotMagnet && hotMagnet.nodeId === m.nodeId && hotMagnet.magnet === m.magnet ? " hot" : "");
+      md.style.left = (m.x*zoom+panX) + "px"; md.style.top = (m.y*zoom+panY) + "px";
+      ov.appendChild(md);
+    });
     if (!sel.length) return;
+
+    // Single selected connector -> show independent draggable blue endpoint handles!
+    if (sel.length === 1 && isConnector(sel[0])) {
+      const c = sel[0];
+      const { s, e } = getConnectorEndpoints(c);
+      [["start", s], ["end", e]].forEach(([which, pt]) => {
+        const h = document.createElement("div"); h.className = "fg-conn-handle";
+        h.style.left = (pt.x*zoom+panX) + "px"; h.style.top = (pt.y*zoom+panY) + "px";
+        h.dataset.connEnd = which; h.title = `Drag ${which} point (snaps to shape magnets)`;
+        ov.appendChild(h);
+      });
+      return;
+    }
 
     // Bounding box in screen space
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -2574,6 +2789,13 @@
         renderAllEditor();
       };
     });
+    if (selectedIds.length >= 3) {
+      const distRow = document.createElement("div"); distRow.className = "fg-grid2"; distRow.style.marginBottom = "6px";
+      distRow.innerHTML = `<button class="fg-btn" id="btnDistH" style="padding:4px;font-size:11px;">Distribute H</button><button class="fg-btn" id="btnDistV" style="padding:4px;font-size:11px;">Distribute V</button>`;
+      posSec.insertBefore(distRow, posSec.children[2]);
+      distRow.querySelector("#btnDistH").onclick = () => distributeSelected("H");
+      distRow.querySelector("#btnDistV").onclick = () => distributeSelected("V");
+    }
     posSec.querySelectorAll(".fg-align-btn").forEach(b => b.onclick = () => alignSelected(b.dataset.al));
     posSec.querySelector("#btnFlipH").onclick = () => { pushUndo(); o.flipH = !o.flipH; renderCanvas(); };
     posSec.querySelector("#btnFlipV").onclick = () => { pushUndo(); o.flipV = !o.flipV; renderCanvas(); };
@@ -2643,6 +2865,51 @@
     fSec.querySelector("#fillHex").onchange = (e) => { pushUndo(); o.fill = e.target.value; renderCanvas(); };
 
     // Stroke
+        // Connector / Arrow Properties (Figma + FigJam)
+    if (isConnector(o)) {
+      const cSec = document.createElement("div"); cSec.className = "fg-section";
+      const curLt = o.lineType || (o.type==="ELBOW_ARROW"?"ELBOW":o.type==="CURVED_ARROW"?"CURVED":"STRAIGHT");
+      const curSC = o.startCap || "NONE";
+      const curEC = o.endCap || (o.type==="LINE"?"NONE":"LINE_ARROW");
+      cSec.innerHTML = `<div class="fg-sec-title"><span>Connector / Arrow</span><button class="fg-mini-btn" id="btnSwapCaps" title="Swap direction">⇄</button></div>
+        <div class="field" style="margin-bottom:6px;"><label style="color:var(--fg-muted);font-size:10.5px;">Line Type</label>
+          <select class="fg-select" id="selLineType">
+            <option value="STRAIGHT" ${curLt==="STRAIGHT"?"selected":""}>Straight</option>
+            <option value="ELBOW" ${curLt==="ELBOW"?"selected":""}>Elbowed (bent 90°)</option>
+            <option value="CURVED" ${curLt==="CURVED"?"selected":""}>Curved (Bézier)</option>
+          </select>
+        </div>
+        <div class="fg-grid2">
+          <div><label style="color:var(--fg-muted);font-size:10.5px;display:block;margin-bottom:3px;">Start cap</label>
+            <select class="fg-select" id="selStartCap">
+              <option value="NONE" ${curSC==="NONE"?"selected":""}>None</option>
+              <option value="LINE_ARROW" ${curSC==="LINE_ARROW"?"selected":""}>Line arrow</option>
+              <option value="TRIANGLE" ${curSC==="TRIANGLE"?"selected":""}>Solid triangle</option>
+              <option value="DIAMOND" ${curSC==="DIAMOND"?"selected":""}>Diamond</option>
+              <option value="CIRCLE" ${curSC==="CIRCLE"?"selected":""}>Circle</option>
+            </select></div>
+          <div><label style="color:var(--fg-muted);font-size:10.5px;display:block;margin-bottom:3px;">End cap</label>
+            <select class="fg-select" id="selEndCap">
+              <option value="NONE" ${curEC==="NONE"?"selected":""}>None</option>
+              <option value="LINE_ARROW" ${curEC==="LINE_ARROW"?"selected":""}>Line arrow</option>
+              <option value="TRIANGLE" ${curEC==="TRIANGLE"?"selected":""}>Solid triangle</option>
+              <option value="DIAMOND" ${curEC==="DIAMOND"?"selected":""}>Diamond</option>
+              <option value="CIRCLE" ${curEC==="CIRCLE"?"selected":""}>Circle</option>
+            </select></div>
+        </div>
+        <div class="fg-input-wrap" style="margin-top:6px;"><span class="fg-input-lbl">Lbl</span><input class="fg-input" id="inpConnLabel" placeholder="Optional arrow label…" value="${escHtml(o.label||"")}" /></div>`;
+      panel.appendChild(cSec);
+      cSec.querySelector("#selLineType").onchange = (e) => { pushUndo(); o.lineType = e.target.value; renderCanvas(); };
+      cSec.querySelector("#selStartCap").onchange = (e) => { pushUndo(); o.startCap = e.target.value; renderCanvas(); };
+      cSec.querySelector("#selEndCap").onchange = (e) => { pushUndo(); o.endCap = e.target.value; renderCanvas(); };
+      cSec.querySelector("#inpConnLabel").oninput = (e) => { o.label = e.target.value; renderCanvas(); scheduleSaveBoard(); };
+      cSec.querySelector("#btnSwapCaps").onclick = () => {
+        pushUndo();
+        const ts = o.startCap || "NONE", te = o.endCap || (o.type==="LINE"?"NONE":"LINE_ARROW");
+        o.startCap = te; o.endCap = ts; renderAllEditor();
+      };
+    }
+
     const stSec = document.createElement("div"); stSec.className = "fg-section";
     stSec.innerHTML = `<div class="fg-sec-title"><span>Stroke</span></div>
       <div class="fg-swatch-row" style="margin-bottom:6px;"><div class="fg-swatch-box" id="strSwatch" style="background:${o.stroke||"#374151"}"></div>
@@ -2650,6 +2917,7 @@
       <select class="fg-select" id="strStyle" style="flex:1;">
         <option value="solid" ${(o.strokeStyle||"solid")==="solid"?"selected":""}>Solid</option>
         <option value="dashed" ${o.strokeStyle==="dashed"?"selected":""}>Dashed</option>
+        <option value="dotted" ${o.strokeStyle==="dotted"?"selected":""}>Dotted</option>
       </select></div>`;
     panel.appendChild(stSec);
     stSec.querySelector("#strSwatch").onclick = (e) => openColorPopover(e.target, o.stroke || "#374151", "Stroke Color", (hex) => {
@@ -2715,6 +2983,40 @@
     renderAllEditor();
   }
 
+  function distributeSelected(axis) {
+    const sel = curObjs().filter(o => selectedIds.includes(o.id) && !o.locked && !isConnector(o));
+    if (sel.length < 3) return;
+    pushUndo();
+    if (axis === "H") {
+      sel.sort((a,b) => a.x - b.x);
+      const minX = sel[0].x, maxRight = sel[sel.length-1].x + (sel[sel.length-1].w||0);
+      const totalW = sel.reduce((s,o) => s + (o.w||0), 0);
+      const gap = (maxRight - minX - totalW) / (sel.length - 1);
+      let cur = minX; sel.forEach(o => { o.x = cur; cur += (o.w||0) + gap; });
+    } else {
+      sel.sort((a,b) => a.y - b.y);
+      const minY = sel[0].y, maxBot = sel[sel.length-1].y + (sel[sel.length-1].h||0);
+      const totalH = sel.reduce((s,o) => s + (o.h||0), 0);
+      const gap = (maxBot - minY - totalH) / (sel.length - 1);
+      let cur = minY; sel.forEach(o => { o.y = cur; cur += (o.h||0) + gap; });
+    }
+    renderAllEditor();
+  }
+  function reorderZ(mode) {
+    if (!selectedIds.length) return;
+    pushUndo();
+    const arr = curObjs();
+    const id = selectedIds[0];
+    const i = arr.findIndex(x => x.id === id);
+    if (i < 0) return;
+    const [item] = arr.splice(i, 1);
+    if (mode === "front") arr.push(item);
+    else if (mode === "back") arr.unshift(item);
+    else if (mode === "fwd") arr.splice(Math.min(arr.length, i+1), 0, item);
+    else if (mode === "bwd") arr.splice(Math.max(0, i-1), 0, item);
+    renderAllEditor();
+  }
+
   function duplicateSelected() {
     const sel = curObjs().filter(o => selectedIds.includes(o.id));
     if (!sel.length) return;
@@ -2771,6 +3073,29 @@
       stage.style.cursor = "grabbing";
       const mv = (ev) => { panX = spx + (ev.clientX - sx); panY = spy + (ev.clientY - sy); applyTransform(); };
       const up = () => { stage.style.cursor = activeTool === "HAND" ? "grab" : "default"; window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+      return;
+    }
+
+    // Connector endpoint dragging (snaps to shape magnets!)
+    if (e.target.dataset.connEnd && selectedIds.length === 1) {
+      const c = findObj(selectedIds[0]); if (!c || !isConnector(c) || c.locked) return;
+      pushUndo();
+      const which = e.target.dataset.connEnd;
+      activeMagnets = curObjs().filter(n => !isConnector(n) && !n.hidden).flatMap(getNodeMagnets);
+      const mv = (ev) => {
+        const [mx, my] = screenToWorld(ev.clientX, ev.clientY);
+        const near = findNearestMagnet(mx, my);
+        hotMagnet = near;
+        if (near) c[which] = { nodeId: near.nodeId, magnet: near.magnet, x: near.x, y: near.y };
+        else c[which] = { nodeId: null, magnet: "NONE", x: mx, y: my };
+        renderCanvas();
+      };
+      const up = () => {
+        activeMagnets = []; hotMagnet = null;
+        window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+        renderAllEditor();
+      };
       window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
       return;
     }
@@ -2884,7 +3209,45 @@
     }
 
     // Shape / Frame / Section drawing
-    if (["FRAME","SECTION","RECT","ELLIPSE","POLYGON","STAR","LINE","ARROW"].includes(activeTool)) {
+    if (["FRAME","SECTION","RECT","ELLIPSE","POLYGON","STAR","LINE","ARROW","ELBOW_ARROW","CURVED_ARROW"].includes(activeTool)) {
+      if (["LINE","ARROW","ELBOW_ARROW","CURVED_ARROW"].includes(activeTool)) {
+        pushUndo();
+        const t = activeTool;
+        activeMagnets = curObjs().filter(n => !isConnector(n) && !n.hidden).flatMap(getNodeMagnets);
+        const startMag = findNearestMagnet(wx, wy);
+        const obj = {
+          id: uid("cn"), type: t, name: t === "LINE" ? "Line" : t === "ELBOW_ARROW" ? "Elbow Arrow" : t === "CURVED_ARROW" ? "Curved Arrow" : "Arrow",
+          lineType: t === "ELBOW_ARROW" ? "ELBOW" : t === "CURVED_ARROW" ? "CURVED" : "STRAIGHT",
+          startCap: "NONE", endCap: t === "LINE" ? "NONE" : "LINE_ARROW",
+          start: startMag ? { nodeId: startMag.nodeId, magnet: startMag.magnet, x: startMag.x, y: startMag.y } : { nodeId: null, magnet: "NONE", x: wx, y: wy },
+          end: { nodeId: null, magnet: "NONE", x: wx + 4, y: wy + 4 },
+          x: wx, y: wy, w: 10, h: 10, stroke: "#1F2937", strokeWidth: 2, strokeStyle: "solid", opacity: 100
+        };
+        curObjs().push(obj); selectedIds = [obj.id];
+        const mv = (ev) => {
+          let [mx, my] = screenToWorld(ev.clientX, ev.clientY);
+          const near = findNearestMagnet(mx, my);
+          hotMagnet = near;
+          if (near) { obj.end = { nodeId: near.nodeId, magnet: near.magnet, x: near.x, y: near.y }; }
+          else {
+            if (ev.shiftKey) {
+              const s = resolveEndpoint(obj.start, wx, wy);
+              const ang = Math.round(Math.atan2(my-s.y, mx-s.x) / (Math.PI/12)) * (Math.PI/12);
+              const dist = Math.hypot(mx-s.x, my-s.y);
+              mx = s.x + Math.cos(ang)*dist; my = s.y + Math.sin(ang)*dist;
+            }
+            obj.end = { nodeId: null, magnet: "NONE", x: mx, y: my };
+          }
+          renderCanvas();
+        };
+        const up = () => {
+          activeMagnets = []; hotMagnet = null;
+          window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+          setTool("SELECT"); renderAllEditor();
+        };
+        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+        return;
+      }
       pushUndo();
       const t = activeTool;
       const obj = {
@@ -2916,9 +3279,10 @@
     }
 
     // Select / Move / Marquee
+    const connHit = e.target.getAttribute && e.target.getAttribute("data-conn-hit");
     const hitNode = e.target.closest(".fg-node");
-    if (hitNode) {
-      const id = hitNode.dataset.id;
+    if (connHit || hitNode) {
+      const id = connHit || hitNode.dataset.id;
       const o = findObj(id);
       if (!o || o.locked) return;
       if (e.shiftKey) {
@@ -2931,17 +3295,33 @@
       // Alt+Drag duplicate!
       if (e.altKey) duplicateSelected();
       const selObjs = curObjs().filter(x => selectedIds.includes(x.id) && !x.locked);
-      const startPos = selObjs.map(x => ({ obj: x, ox: x.x, oy: x.y }));
+      const startPos = selObjs.map(x => ({ obj: x, ox: x.x, oy: x.y, sx0: x.start?.x, sy0: x.start?.y, ex0: x.end?.x, ey0: x.end?.y }));
       const sx = wx, sy = wy;
       let moved = false;
       const mv = (ev) => {
         const [mx, my] = screenToWorld(ev.clientX, ev.clientY);
         const dx = mx - sx, dy = my - sy;
         if (!moved && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) { moved = true; pushUndo(); }
-        startPos.forEach(sp => { sp.obj.x = sp.ox + dx; sp.obj.y = sp.oy + dy; });
+        let snapDx = 0, snapDy = 0; activeGuides = [];
+        if (!ev.ctrlKey && !ev.metaKey && selObjs.length && !isConnector(selObjs[0])) {
+          const lead = startPos[0];
+          const sn = computeMagneticSnap(selectedIds, lead.ox + dx, lead.oy + dy, lead.obj.w||100, lead.obj.h||60);
+          snapDx = sn.dx; snapDy = sn.dy; activeGuides = sn.guides;
+        }
+        startPos.forEach(sp => {
+          if (isConnector(sp.obj)) {
+            if (!sp.obj.start?.nodeId && !sp.obj.end?.nodeId) {
+              sp.obj.start = Object.assign({}, sp.obj.start, { x: (sp.sx0??sp.ox) + dx, y: (sp.sy0??sp.oy) + dy });
+              sp.obj.end = Object.assign({}, sp.obj.end, { x: (sp.ex0??(sp.ox+sp.obj.w)) + dx, y: (sp.ey0??(sp.oy+sp.obj.h)) + dy });
+            }
+          } else {
+            sp.obj.x = sp.ox + dx + snapDx;
+            sp.obj.y = sp.oy + dy + snapDy;
+          }
+        });
         renderCanvas();
       };
-      const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); renderInspector(); };
+      const up = () => { activeGuides = []; window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); renderAllEditor(); };
       window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
       return;
     }
@@ -3033,7 +3413,13 @@
     ["Rectangle (R)", () => setTool("RECT")],
     ["Ellipse (O)", () => setTool("ELLIPSE")],
     ["Line (L)", () => setTool("LINE")],
-    ["Arrow (Shift+L)", () => setTool("ARROW")],
+    ["Straight Arrow (Shift+L)", () => setTool("ARROW")],
+    ["Elbowed Arrow (X)", () => setTool("ELBOW_ARROW")],
+    ["Curved Arrow", () => setTool("CURVED_ARROW")],
+    ["Bring to Front (])", () => reorderZ("front")],
+    ["Send to Back ([)", () => reorderZ("back")],
+    ["Distribute Horizontally", () => distributeSelected("H")],
+    ["Distribute Vertically", () => distributeSelected("V")],
     ["Sticky Note (N)", () => setTool("STICKY")],
     ["Text (T)", () => setTool("TEXT")],
     ["Pen (P)", () => setTool("PEN")],
@@ -3098,9 +3484,47 @@
       if (e.key.toLowerCase() === "v" && selectedIds.length) { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.flipV=!o.flipV;}); renderCanvas(); return; }
     }
     const k = e.key.toLowerCase();
-    const map = { v:"SELECT", h:"HAND", k:"SCALE", f:"FRAME", s:"SECTION", r:"RECT", o:"ELLIPSE", l:"LINE", p:"PEN", t:"TEXT", n:"STICKY", c:"COMMENT" };
+    const map = { v:"SELECT", h:"HAND", k:"SCALE", f:"FRAME", s:"SECTION", r:"RECT", o:"ELLIPSE", l:"LINE", x:"ELBOW_ARROW", p:"PEN", t:"TEXT", n:"STICKY", c:"COMMENT" };
+    if (e.key === "]") { reorderZ(mod ? "fwd" : "front"); return; }
+    if (e.key === "[") { reorderZ(mod ? "bwd" : "back"); return; }
     if (map[k]) setTool(map[k]);
   });
+  
+  // Right-click Context Menu on Canvas
+  stage.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const connHit = e.target.getAttribute && e.target.getAttribute("data-conn-hit");
+    const hitNode = e.target.closest(".fg-node");
+    if (!connHit && !hitNode) return;
+    const id = connHit || hitNode.dataset.id;
+    if (!selectedIds.includes(id)) { selectedIds = [id]; renderAllEditor(); }
+    const cm = $("fgCtxMenu");
+    cm.style.left = Math.min(window.innerWidth - 210, e.clientX) + "px";
+    cm.style.top = Math.min(window.innerHeight - 360, e.clientY) + "px";
+    cm.classList.add("open");
+  });
+  document.querySelectorAll("#fgCtxMenu [data-ctx]").forEach(btn => {
+    btn.onclick = () => {
+      closeAllMenus();
+      const a = btn.dataset.ctx;
+      if (a === "dup") duplicateSelected();
+      else if (a === "front") reorderZ("front");
+      else if (a === "fwd") reorderZ("fwd");
+      else if (a === "bwd") reorderZ("bwd");
+      else if (a === "back") reorderZ("back");
+      else if (a === "group") groupSelected();
+      else if (a === "ungroup") ungroupSelected();
+      else if (a === "lock") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.locked=!o.locked;}); renderAllEditor(); }
+      else if (a === "hide") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.hidden=!o.hidden;}); renderAllEditor(); }
+      else if (a === "fliph") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.flipH=!o.flipH;}); renderCanvas(); }
+      else if (a === "flipv") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.flipV=!o.flipV;}); renderCanvas(); }
+      else if (a === "del") deleteSelected();
+    };
+  });
+
+  // Add X = Elbowed Arrow + [ / ] z-order shortcuts
+  const _origMapLine = 'const map = { v:"SELECT", h:"HAND", k:"SCALE", f:"FRAME", s:"SECTION", r:"RECT", o:"ELLIPSE", l:"LINE", p:"PEN", t:"TEXT", n:"STICKY", c:"COMMENT" };';
+
   window.addEventListener("keyup", (e) => {
     if (e.code === "Space") { spaceDown = false; $("fgStage").style.cursor = activeTool === "HAND" ? "grab" : "default"; }
     if (e.key === "Alt") { altDown = false; renderOverlays(); }
