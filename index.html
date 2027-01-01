@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Creative Library — Web</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --primary: #0E5A4E;
+      --primary-light: #1D8A78;
+      --on-primary: #FFFFFF;
+      --bg: #EFEAE2;
+      --surface: #FFFFFF;
+      --surface-variant: #F3EFE8;
+      --text: #1A1C1B;
+      --text-muted: #5F6362;
+      --border: #DDD7CD;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); }
+    button, input, textarea, select { font-family: inherit; }
+    a { color: var(--primary-light); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Sign-in Screen */
+    #authScreen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .auth-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 30px;
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.08);
+    }
+    .auth-logo {
+      width: 64px; height: 64px; margin: 0 auto 16px;
+      border-radius: 18px;
+      background: var(--primary);
+      color: var(--on-primary);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; font-weight: 700;
+    }
+    .auth-card h1 { margin: 0 0 8px; font-size: 24px; }
+    .auth-card p { margin: 0 0 22px; color: var(--text-muted); line-height: 1.5; font-size: 14px; }
+    .btn-google {
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      background: var(--primary); color: var(--on-primary);
+      border: none; border-radius: 999px;
+      padding: 13px 26px; font-size: 15px; font-weight: 600;
+      cursor: pointer; width: 100%;
+      transition: transform .12s, opacity .12s;
+    }
+    .btn-google:hover { opacity: 0.92; }
+    .btn-google:active { transform: scale(0.99); }
+    .privacy-note {
+      margin-top: 18px; font-size: 12px; color: var(--text-muted);
+      background: var(--surface-variant); padding: 10px 12px; border-radius: 10px;
+    }
+
+    /* Main App */
+    #appScreen { display: none; flex-direction: column; min-height: 100vh; }
+    header {
+      background: var(--primary); color: var(--on-primary);
+      padding: 12px 18px;
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      position: sticky; top: 0; z-index: 20;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    }
+    .brand { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; margin-right: auto; }
+    .status-pill {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.18); color: var(--on-primary);
+    }
+    .header-btn {
+      background: rgba(255,255,255,0.16); color: var(--on-primary);
+      border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 500;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .header-btn:hover { background: rgba(255,255,255,0.26); }
+    .header-btn.active { background: #fff; color: #1A1C1B; }
+
+    /* Toolbar */
+    .toolbar {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 18px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .toolbar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search-input {
+      flex: 1; min-width: 200px; padding: 9px 14px;
+      border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-variant); color: var(--text); font-size: 14px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--primary); background: var(--surface); }
+    .chip {
+      padding: 5px 12px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .chip.selected { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+    .theme-dot {
+      width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; display: inline-block;
+    }
+    .theme-dot.selected { border-color: var(--text); }
+
+    /* Content */
+    main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 16px 16px 110px; }
+    .feed { display: flex; flex-direction: column; gap: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .card-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; color: var(--text-muted);
+    }
+    .badge { color: var(--primary); font-weight: 700; letter-spacing: 0.2px; }
+    .card-title { font-size: 16px; font-weight: 650; margin: 0; line-height: 1.35; }
+    .card-body { font-size: 14px; color: var(--text); white-space: pre-wrap; line-height: 1.48; margin: 0; }
+    .card-body.note-only { font-weight: 500; font-size: 15px; }
+    .card-url { font-size: 12px; word-break: break-all; }
+    .media-box {
+      width: 100%; max-height: 320px; border-radius: 10px; overflow: hidden;
+      background: var(--surface-variant); display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .media-box img, .media-box video { max-width: 100%; max-height: 320px; object-fit: contain; display: block; }
+    .card audio { width: 100%; margin-top: 4px; }
+    .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tag {
+      font-size: 11px; padding: 3px 9px; border-radius: 999px;
+      background: var(--surface-variant); color: var(--text); cursor: pointer;
+    }
+    .card-actions { display: flex; gap: 8px; margin-top: 2px; }
+    .mini-btn {
+      font-size: 12px; padding: 4px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--text-muted); cursor: pointer;
+    }
+    .mini-btn:hover { background: var(--surface-variant); color: var(--text); }
+    .mini-btn.danger:hover { color: #B3261E; border-color: #B3261E; }
+
+    /* Boards view */
+    .board-canvas-wrap {
+      background: #F7F4EE; border: 1px solid var(--border); border-radius: 14px;
+      height: 70vh; overflow: auto; position: relative;
+    }
+    .board-stage { position: relative; min-width: 1400px; min-height: 1000px; }
+    .board-obj { position: absolute; overflow: hidden; }
+
+    /* Bottom composer */
+    .composer {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 10px 16px; display: flex; justify-content: center; z-index: 15;
+    }
+    .composer-inner {
+      width: 100%; max-width: 1040px;
+      display: flex; align-items: flex-end; gap: 8px;
+    }
+    .composer textarea {
+      flex: 1; resize: none; min-height: 42px; max-height: 140px;
+      padding: 10px 14px; border-radius: 20px; border: 1px solid var(--border);
+      background: var(--surface-variant); color: var(--text); font-size: 14px;
+      line-height: 1.4; outline: none;
+    }
+    .composer textarea:focus { border-color: var(--primary); background: var(--surface); }
+    .send-btn, .attach-btn {
+      height: 42px; padding: 0 16px; border-radius: 999px; border: none;
+      cursor: pointer; font-weight: 600; font-size: 14px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .send-btn { background: var(--primary); color: var(--on-primary); }
+    .attach-btn { background: var(--surface-variant); color: var(--text); border: 1px solid var(--border); padding: 0 12px; }
+
+    /* Empty & Modals */
+    .empty {
+      text-align: center; padding: 56px 20px; color: var(--text-muted);
+      background: var(--surface); border: 1px dashed var(--border); border-radius: 16px;
+    }
+    dialog {
+      border: 1px solid var(--border); border-radius: 16px; padding: 20px;
+      max-width: 480px; width: 92vw; background: var(--surface); color: var(--text);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.22);
+    }
+    dialog::backdrop { background: rgba(0,0,0,0.45); }
+    .form-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+    .form-field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .form-field input, .form-field textarea {
+      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-variant); color: var(--text); font-size: 14px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    #lightboxImg { max-width: 90vw; max-height: 82vh; display: block; margin: auto; border-radius: 10px; }
+  </style>
+</head>
+<body>
+
+  <!-- SIGN IN -->
+  <section id="authScreen">
+    <div class="auth-card">
+      <div class="auth-logo">M</div>
+      <h1>My Creative Library</h1>
+      <p>Sign in with Google to open your personal library, media, and Creative Boards directly from <strong>your own Google Drive</strong>.</p>
+      <button class="btn-google" id="signInBtn">Sign in with Google</button>
+      <div class="privacy-note">
+        🔒 Uses the private <code>drive.file</code> scope — this page can only see the <strong>MyCreativeLibrary</strong> folder it creates, never the rest of your Drive.
+      </div>
+      <p id="authError" style="color:#B3261E;font-size:13px;margin-top:12px;display:none;"></p>
+    </div>
+  </section>
+
+  <!-- MAIN APP -->
+  <section id="appScreen">
+    <header>
+      <div class="brand">My Creative Library</div>
+      <span class="status-pill" id="syncStatus">Connecting…</span>
+      <button class="header-btn active" id="tabLibrary">Library</button>
+      <button class="header-btn" id="tabBoards">Boards</button>
+      <button class="header-btn" id="btnViewToggle" title="Toggle Feed / Grid">Grid</button>
+      <button class="header-btn" id="btnSync">↻ Sync</button>
+      <button class="header-btn" id="btnSignOut">Sign out</button>
+    </header>
+
+    <div class="toolbar" id="libraryToolbar">
+      <div class="toolbar-row">
+        <input class="search-input" id="searchInput" type="search" placeholder="Search titles, notes, URLs, tags…" />
+        <div id="themeDots" style="display:flex;gap:6px;align-items:center;" title="Color theme"></div>
+      </div>
+      <div class="toolbar-row" id="typeChips"></div>
+      <div class="toolbar-row" id="tagChips" style="display:none;"></div>
+    </div>
+
+    <main>
+      <div id="libraryView"></div>
+      <div id="boardsView" style="display:none;"></div>
+    </main>
+
+    <div class="composer" id="composerBar">
+      <div class="composer-inner">
+        <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display:none;" />
+        <button class="attach-btn" id="attachBtn" title="Upload image, video, or audio to your Google Drive">＋ Media</button>
+        <textarea id="quickNoteInput" rows="1" placeholder="Paste a URL or jot a note…"></textarea>
+        <button class="send-btn" id="sendBtn">Save</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- EDIT MODAL -->
+  <dialog id="editDialog">
+    <h3 style="margin:0 0 14px;">Edit Item</h3>
+    <div class="form-field">
+      <label>Title (optional for notes)</label>
+      <input id="editTitle" type="text" placeholder="Leave blank for plain note" />
+    </div>
+    <div class="form-field">
+      <label>Description / Note</label>
+      <textarea id="editDesc" rows="5"></textarea>
+    </div>
+    <div class="form-field">
+      <label>URL</label>
+      <input id="editUrl" type="url" placeholder="https://…" />
+    </div>
+    <div class="form-field">
+      <label>Tags (comma or # separated)</label>
+      <input id="editTags" type="text" placeholder="#idea, #poster" />
+    </div>
+    <div class="modal-actions">
+      <button class="mini-btn" id="editCancel">Cancel</button>
+      <button class="send-btn" id="editSave">Save Changes</button>
+    </div>
+  </dialog>
+
+  <!-- LIGHTBOX -->
+  <dialog id="lightboxDialog" style="max-width:95vw;background:#111;border:none;padding:12px;">
+    <img id="lightboxImg" src="" alt="Preview" />
+    <div class="modal-actions" style="justify-content:center;">
+      <button class="header-btn" onclick="document.getElementById('lightboxDialog').close()">Close</button>
+    </div>
+  </dialog>
+
+<script>
+(() => {
+  const CLIENT_ID = "82876694784-c765baqf20amgc5ve2gph936i6i7v27f.apps.googleusercontent.com";
+  const SCOPES = "https://www.googleapis.com/auth/drive.file";
+  const APP_FOLDER_NAME = "MyCreativeLibrary";
+  const DRIVE_API = "https://www.googleapis.com/drive/v3";
+  const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3";
+
+  const THEMES = {
+    teal:     { label: "Teal",     primary: "#0E5A4E", light: "#1D8A78", bg: "#EFEAE2", sv: "#F3EFE8" },
+    blue:     { label: "Blue",     primary: "#1565C0", light: "#1E88E5", bg: "#EBF2F8", sv: "#E3EDF6" },
+    green:    { label: "Green",    primary: "#2E7D32", light: "#43A047", bg: "#EDF3EC", sv: "#E4ECE2" },
+    cream:    { label: "Cream",    primary: "#8D6E63", light: "#A1887F", bg: "#F8F1E3", sv: "#F1E7D4" },
+    lavender: { label: "Lavender", primary: "#6A4C93", light: "#8E72B5", bg: "#F1EDF7", sv: "#E9E2F3" },
+    coral:    { label: "Coral",    primary: "#C05640", light: "#D9725B", bg: "#F7EFEA", sv: "#F0E4DC" },
+    slate:    { label: "Slate",    primary: "#37474F", light: "#546E7A", bg: "#ECEFF1", sv: "#E2E7EA" }
+  };
+
+  let tokenClient = null;
+  let accessToken = null;
+  let rootFolderId = null;
+  let mediaFolderId = null;
+  let boardsFolderId = null;
+  let backupFileId = null;
+
+  let items = [];
+  let boardsMeta = [];
+  let mediaFileMap = {}; // filename -> driveFileId
+  let mediaBlobCache = {}; // filename -> objectURL
+  let boardCache = {}; // boardId -> boardDoc
+  let selectedBoardId = null;
+
+  let currentTab = "library";
+  let viewMode = localStorage.getItem("mcl_view") || "feed";
+  let searchQuery = "";
+  let selectedTypes = new Set();
+  let selectedTags = new Set();
+  let editingIndex = -1;
+
+  const $ = (id) => document.getElementById(id);
+
+  // Theme setup
+  function applyTheme(key) {
+    const t = THEMES[key] || THEMES.teal;
+    document.documentElement.style.setProperty("--primary", t.primary);
+    document.documentElement.style.setProperty("--primary-light", t.light);
+    document.documentElement.style.setProperty("--bg", t.bg);
+    document.documentElement.style.setProperty("--surface-variant", t.sv);
+    localStorage.setItem("mcl_theme", key);
+    renderThemeDots();
+  }
+  function renderThemeDots() {
+    const cur = localStorage.getItem("mcl_theme") || "teal";
+    $("themeDots").innerHTML = "";
+    Object.entries(THEMES).forEach(([k, t]) => {
+      const dot = document.createElement("span");
+      dot.className = "theme-dot" + (cur === k ? " selected" : "");
+      dot.style.background = t.primary;
+      dot.title = t.label;
+      dot.onclick = () => applyTheme(k);
+      $("themeDots").appendChild(dot);
+    });
+  }
+  applyTheme(localStorage.getItem("mcl_theme") || "teal");
+
+  function setStatus(msg) { $("syncStatus").textContent = msg; }
+
+  // Google Auth init
+  window.addEventListener("load", () => {
+    const initGsi = () => {
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        setTimeout(initGsi, 200);
+        return;
+      }
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: async (resp) => {
+          if (resp.error) {
+            $("authError").style.display = "block";
+            $("authError").textContent = "Sign-in error: " + resp.error;
+            return;
+          }
+          accessToken = resp.access_token;
+          $("authScreen").style.display = "none";
+          $("appScreen").style.display = "flex";
+          await syncFromDrive();
+        }
+      });
+    };
+    initGsi();
+  });
+
+  $("signInBtn").onclick = () => {
+    $("authError").style.display = "none";
+    if (!tokenClient) {
+      $("authError").style.display = "block";
+      $("authError").textContent = "Google Sign-In is still loading — please tap again in a second.";
+      return;
+    }
+    tokenClient.requestAccessToken({ prompt: "" });
+  };
+
+  $("btnSignOut").onclick = () => {
+    if (accessToken && window.google?.accounts?.oauth2) {
+      google.accounts.oauth2.revoke(accessToken);
+    }
+    accessToken = null;
+    Object.values(mediaBlobCache).forEach(u => URL.revokeObjectURL(u));
+    mediaBlobCache = {};
+    $("appScreen").style.display = "none";
+    $("authScreen").style.display = "flex";
+  };
+
+  // Drive REST helpers
+  async function driveFetch(url, options = {}) {
+    const headers = Object.assign({ Authorization: "Bearer " + accessToken }, options.headers || {});
+    const res = await fetch(url, Object.assign({}, options, { headers }));
+    if (res.status === 401) {
+      tokenClient.requestAccessToken({ prompt: "" });
+      throw new Error("Session expired — please tap Sync again.");
+    }
+    if (!res.ok) throw new Error("Drive API error " + res.status);
+    return res;
+  }
+
+  async function findOrCreateFolder(name, parentId = null) {
+    let q = `name='${name.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+    if (parentId) q += ` and '${parentId}' in parents`;
+    const res = await driveFetch(`${DRIVE_API}/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1`);
+    const data = await res.json();
+    if (data.files?.length) return data.files[0].id;
+    const body = { name, mimeType: "application/vnd.google-apps.folder" };
+    if (parentId) body.parents = [parentId];
+    const createRes = await driveFetch(`${DRIVE_API}/files?fields=id`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    return (await createRes.json()).id;
+  }
+
+  async function listFolderFiles(folderId) {
+    const q = `'${folderId}' in parents and trashed=false`;
+    const res = await driveFetch(`${DRIVE_API}/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType)&pageSize=1000`);
+    return (await res.json()).files || [];
+  }
+
+  async function downloadJson(fileId) {
+    const res = await driveFetch(`${DRIVE_API}/files/${fileId}?alt=media`);
+    return res.json();
+  }
+
+  async function saveBackupJson() {
+    setStatus("Saving…");
+    const payload = {
+      version: 1,
+      exportedAt: Date.now(),
+      itemCount: items.length,
+      boardCount: boardsMeta.length,
+      items
+    };
+    const jsonText = JSON.stringify(payload, null, 2);
+    if (backupFileId) {
+      await driveFetch(`${DRIVE_UPLOAD}/files/${backupFileId}?uploadType=media`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: jsonText
+      });
+    } else {
+      const meta = { name: "library_backup.json", parents: [rootFolderId], mimeType: "application/json" };
+      const form = new FormData();
+      form.append("metadata", new Blob([JSON.stringify(meta)], { type: "application/json" }));
+      form.append("file", new Blob([jsonText], { type: "application/json" }));
+      const res = await driveFetch(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, { method: "POST", body: form });
+      backupFileId = (await res.json()).id;
+    }
+    setStatus(`Synced (${items.length} items)`);
+  }
+
+  async function uploadMediaFile(file) {
+    setStatus("Uploading media…");
+    const safeName = `web_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    const meta = { name: safeName, parents: [mediaFolderId] };
+    const form = new FormData();
+    form.append("metadata", new Blob([JSON.stringify(meta)], { type: "application/json" }));
+    form.append("file", file);
+    const res = await driveFetch(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id,name`, { method: "POST", body: form });
+    const created = await res.json();
+    mediaFileMap[created.name] = created.id;
+    return safeName;
+  }
+
+  async function getMediaObjectUrl(filename) {
+    if (!filename) return null;
+    if (mediaBlobCache[filename]) return mediaBlobCache[filename];
+    const fid = mediaFileMap[filename];
+    if (!fid) return null;
+    try {
+      const res = await driveFetch(`${DRIVE_API}/files/${fid}?alt=media`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      mediaBlobCache[filename] = url;
+      return url;
+    } catch { return null; }
+  }
+
+  async function syncFromDrive() {
+    try {
+      setStatus("Syncing Drive…");
+      rootFolderId = await findOrCreateFolder(APP_FOLDER_NAME);
+      mediaFolderId = await findOrCreateFolder("media", rootFolderId);
+      boardsFolderId = await findOrCreateFolder("boards", rootFolderId);
+
+      const rootFiles = await listFolderFiles(rootFolderId);
+      const backupFile = rootFiles.find(f => f.name === "library_backup.json");
+      if (backupFile) {
+        backupFileId = backupFile.id;
+        const data = await downloadJson(backupFile.id);
+        items = Array.isArray(data.items) ? data.items : [];
+      } else {
+        backupFileId = null;
+        items = [];
+      }
+
+      const mediaFiles = await listFolderFiles(mediaFolderId);
+      mediaFileMap = {};
+      mediaFiles.forEach(f => { mediaFileMap[f.name] = f.id; });
+
+      const boardFiles = await listFolderFiles(boardsFolderId);
+      const indexFile = boardFiles.find(f => f.name === "boards_index.json");
+      boardsMeta = [];
+      boardCache = {};
+      if (indexFile) {
+        boardsMeta = await downloadJson(indexFile.id);
+        for (const f of boardFiles) {
+          if (f.name.startsWith("board_") && f.name.endsWith(".json")) {
+            try {
+              const doc = await downloadJson(f.id);
+              if (doc?.meta?.id) boardCache[doc.meta.id] = doc;
+            } catch {}
+          }
+        }
+      }
+
+      items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      setStatus(`Synced (${items.length} items)`);
+      renderChips();
+      renderCurrentView();
+    } catch (e) {
+      setStatus("Sync error");
+      console.error(e);
+    }
+  }
+
+  // Helpers
+  function extractYoutubeId(url) {
+    if (!url) return null;
+    const m = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }
+  function detectPlatform(url) {
+    if (!url) return "LOCAL";
+    const u = url.toLowerCase();
+    if (u.includes("instagram.com")) return "INSTAGRAM";
+    if (u.includes("youtube.com") || u.includes("youtu.be")) return "YOUTUBE";
+    if (u.includes("pinterest.") || u.includes("pin.it")) return "PINTEREST";
+    if (u.includes("reddit.com")) return "REDDIT";
+    return "WEB";
+  }
+  function formatDate(ts) {
+    if (!ts) return "";
+    return new Date(ts).toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  function escHtml(s) {
+    return (s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+
+  // Filters
+  function renderChips() {
+    const types = ["URL", "IMAGE", "VIDEO", "AUDIO", "NOTE"];
+    const tc = $("typeChips");
+    tc.innerHTML = "";
+    types.forEach(t => {
+      const btn = document.createElement("button");
+      btn.className = "chip" + (selectedTypes.has(t) ? " selected" : "");
+      btn.textContent = t === "URL" ? "URL" : t[0] + t.slice(1).toLowerCase();
+      btn.onclick = () => {
+        if (selectedTypes.has(t)) selectedTypes.delete(t); else selectedTypes.add(t);
+        renderChips(); renderLibrary();
+      };
+      tc.appendChild(btn);
+    });
+
+    const allTags = new Set();
+    items.forEach(it => (it.tags || []).forEach(tg => allTags.add(tg)));
+    const tagRow = $("tagChips");
+    if (allTags.size > 0) {
+      tagRow.style.display = "flex";
+      tagRow.innerHTML = "";
+      Array.from(allTags).sort().forEach(tg => {
+        const btn = document.createElement("button");
+        btn.className = "chip" + (selectedTags.has(tg) ? " selected" : "");
+        btn.textContent = "#" + tg;
+        btn.onclick = () => {
+          if (selectedTags.has(tg)) selectedTags.delete(tg); else selectedTags.add(tg);
+          renderChips(); renderLibrary();
+        };
+        tagRow.appendChild(btn);
+      });
+    } else {
+      tagRow.style.display = "none";
+    }
+  }
+
+  function renderCurrentView() {
+    $("btnViewToggle").textContent = viewMode === "grid" ? "Feed" : "Grid";
+    if (currentTab === "library") {
+      $("libraryView").style.display = "block";
+      $("libraryToolbar").style.display = "flex";
+      $("composerBar").style.display = "flex";
+      $("boardsView").style.display = "none";
+      $("tabLibrary").classList.add("active");
+      $("tabBoards").classList.remove("active");
+      renderLibrary();
+    } else {
+      $("libraryView").style.display = "none";
+      $("libraryToolbar").style.display = "none";
+      $("composerBar").style.display = "none";
+      $("boardsView").style.display = "block";
+      $("tabLibrary").classList.remove("active");
+      $("tabBoards").classList.add("active");
+      renderBoards();
+    }
+  }
+
+  function renderLibrary() {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = items
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => {
+        if (selectedTypes.size > 0 && !selectedTypes.has(item.contentType)) return false;
+        if (selectedTags.size > 0 && !(item.tags || []).some(t => selectedTags.has(t))) return false;
+        if (q) {
+          const hay = [item.title, item.description, item.noteBody, item.url, item.sourcePlatform, item.contentType, ...(item.tags || [])].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+    const container = $("libraryView");
+    if (filtered.length === 0) {
+      container.innerHTML = `<div class="empty">
+        <h3>${items.length === 0 ? "Your Drive library is empty" : "No matching items"}</h3>
+        <p>${items.length === 0 ? "Add a note, link, or media below — or sync from your phone's <b>Backup & PC Sync</b> folder inside Google Drive." : "Try clearing your search or filters."}</p>
+      </div>`;
+      return;
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = viewMode === "grid" ? "grid" : "feed";
+
+    filtered.forEach(({ item, idx }) => {
+      const card = document.createElement("div");
+      card.className = "card";
+      const desc = (item.description || item.noteBody || "").trim();
+      const title = (item.title || "").trim();
+      const ytId = extractYoutubeId(item.url);
+
+      let html = `<div class="card-meta">
+        <span class="badge">${escHtml(item.sourcePlatform || "LOCAL")} • ${escHtml(item.contentType || "NOTE")}</span>
+        <span>${formatDate(item.createdAt)}</span>
+      </div>`;
+
+      if (item.mediaFile || ytId) {
+        html += `<div class="media-slot"></div>`;
+      }
+      if (title) {
+        html += `<h3 class="card-title">${escHtml(title)}</h3>`;
+        if (desc && desc.toLowerCase() !== title.toLowerCase()) {
+          html += `<p class="card-body">${escHtml(desc)}</p>`;
+        }
+      } else if (desc) {
+        html += `<p class="card-body note-only">${escHtml(desc)}</p>`;
+      }
+      if (item.url) {
+        html += `<a class="card-url" href="${escHtml(item.url)}" target="_blank" rel="noopener">${escHtml(item.url)}</a>`;
+      }
+      if (item.tags?.length) {
+        html += `<div class="tags">${item.tags.map(t => `<span class="tag">#${escHtml(t)}</span>`).join("")}</div>`;
+      }
+      html += `<div class="card-actions">
+        <button class="mini-btn btn-edit">Edit</button>
+        <button class="mini-btn danger btn-del">Delete</button>
+      </div>`;
+
+      card.innerHTML = html;
+
+      // Lazy load media
+      const slot = card.querySelector(".media-slot");
+      if (slot) {
+        if (item.mediaFile) {
+          getMediaObjectUrl(item.mediaFile).then(blobUrl => {
+            if (!blobUrl) return;
+            if (item.contentType === "AUDIO") {
+              const aud = document.createElement("audio");
+              aud.controls = true; aud.src = blobUrl;
+              slot.appendChild(aud);
+            } else if (item.contentType === "VIDEO") {
+              const box = document.createElement("div"); box.className = "media-box";
+              const vid = document.createElement("video"); vid.controls = true; vid.src = blobUrl;
+              box.appendChild(vid); slot.appendChild(box);
+            } else {
+              const box = document.createElement("div"); box.className = "media-box";
+              const img = document.createElement("img"); img.src = blobUrl;
+              box.onclick = () => { $("lightboxImg").src = blobUrl; $("lightboxDialog").showModal(); };
+              box.appendChild(img); slot.appendChild(box);
+            }
+          });
+        } else if (ytId) {
+          const box = document.createElement("div"); box.className = "media-box";
+          const img = document.createElement("img"); img.src = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+          box.onclick = () => window.open(item.url, "_blank", "noopener");
+          box.appendChild(img); slot.appendChild(box);
+        }
+      }
+
+      card.querySelectorAll(".tag").forEach(el => {
+        el.onclick = () => {
+          const tg = el.textContent.slice(1);
+          if (selectedTags.has(tg)) selectedTags.delete(tg); else selectedTags.add(tg);
+          renderChips(); renderLibrary();
+        };
+      });
+      card.querySelector(".btn-edit").onclick = () => openEdit(idx);
+      card.querySelector(".btn-del").onclick = async () => {
+        if (!confirm("Delete this item from your Google Drive library?")) return;
+        items.splice(idx, 1);
+        renderChips(); renderLibrary();
+        await saveBackupJson();
+      };
+
+      wrap.appendChild(card);
+    });
+
+    container.innerHTML = "";
+    container.appendChild(wrap);
+  }
+
+  function renderBoards() {
+    const container = $("boardsView");
+    if (selectedBoardId && boardCache[selectedBoardId]) {
+      const doc = boardCache[selectedBoardId];
+      const bg = doc.meta?.bg ? "#" + (doc.meta.bg & 0xFFFFFF).toString(16).padStart(6, "0") : "#F7F4EE";
+      container.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+        <button class="chip" id="backBoardsBtn">← All Boards</button>
+        <h2 style="margin:0;">${escHtml(doc.meta.name)}</h2>
+        <span style="font-size:12px;color:var(--text-muted);">${(doc.objects || []).length} objects</span>
+      </div>
+      <div class="board-canvas-wrap" style="background:${bg};">
+        <div class="board-stage" id="boardStage"></div>
+      </div>`;
+      $("backBoardsBtn").onclick = () => { selectedBoardId = null; renderBoards(); };
+      const stage = $("boardStage");
+      (doc.objects || []).filter(o => o.visible !== false).sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0)).forEach(obj => {
+        if (obj.type === "STROKE" || obj.type === "CONNECTOR") return;
+        const el = document.createElement("div");
+        el.className = "board-obj";
+        const fill = obj.fillColorArgb ? "#" + (obj.fillColorArgb & 0xFFFFFF).toString(16).padStart(6, "0") : "#FFF59D";
+        const txtCol = obj.textColorArgb ? "#" + (obj.textColorArgb & 0xFFFFFF).toString(16).padStart(6, "0") : "#1A1C1B";
+        el.style.left = (obj.x || 0) + "px";
+        el.style.top = (obj.y || 0) + "px";
+        el.style.width = (obj.width || 180) + "px";
+        el.style.height = (obj.height || 100) + "px";
+        el.style.opacity = obj.opacity ?? 1;
+        el.style.color = txtCol;
+        el.style.fontSize = (obj.fontSizeSp || 16) + "px";
+        if (obj.rotation) el.style.transform = `rotate(${obj.rotation}deg)`;
+
+        if (obj.type === "TEXT") {
+          el.style.background = "transparent";
+          el.style.fontWeight = obj.bold ? "700" : "400";
+          el.style.fontStyle = obj.italic ? "italic" : "normal";
+          el.textContent = obj.text || "";
+        } else if (obj.type === "STICKY_NOTE") {
+          el.style.background = fill;
+          el.style.padding = "12px";
+          el.style.borderRadius = "6px";
+          el.style.boxShadow = "0 4px 12px rgba(0,0,0,0.12)";
+          el.textContent = obj.text || "";
+        } else if (obj.type === "FRAME" || obj.type === "SECTION") {
+          el.style.background = fill;
+          el.style.border = "1px solid #BDBDBD";
+          el.style.borderRadius = (obj.cornerRadius || 8) + "px";
+          el.style.padding = "8px";
+          el.innerHTML = `<div style="font-size:12px;font-weight:700;opacity:0.75;">${escHtml(obj.label || "Frame")}</div>`;
+        } else if (obj.type === "SHAPE") {
+          el.style.background = fill;
+          el.style.borderRadius = obj.shapeKind === "CIRCLE" ? "50%" : (obj.cornerRadius || 8) + "px";
+          el.style.display = "flex"; el.style.alignItems = "center"; el.style.justifyContent = "center";
+          el.textContent = obj.text || "";
+        } else if (obj.type === "IMAGE" && obj.mediaPath) {
+          const fname = obj.mediaPath.split("/").pop();
+          getMediaObjectUrl(fname).then(url => {
+            if (url) el.innerHTML = `<img src="${url}" style="width:100%;height:100%;object-fit:contain;" />`;
+          });
+        }
+        stage.appendChild(el);
+      });
+      return;
+    }
+
+    if (!boardsMeta.length) {
+      container.innerHTML = `<div class="empty"><h3>No Creative Boards synced yet</h3><p>Boards created on your phone appear here after syncing to Google Drive.</p></div>`;
+      return;
+    }
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    boardsMeta.forEach(b => {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.style.cursor = "pointer";
+      card.innerHTML = `<div class="card-meta"><span class="badge">BOARD</span><span>${b.objectCount || 0} objects</span></div>
+        <h3 class="card-title">${escHtml(b.name)}</h3>
+        ${b.description ? `<p class="card-body">${escHtml(b.description)}</p>` : ""}`;
+      card.onclick = () => { selectedBoardId = b.id; renderBoards(); };
+      grid.appendChild(card);
+    });
+    container.innerHTML = "";
+    container.appendChild(grid);
+  }
+
+  // Composer actions
+  async function saveQuick() {
+    const raw = $("quickNoteInput").value.trim();
+    if (!raw) return;
+    const urlMatch = raw.match(/https?:\/\/[^\s]+/i);
+    const now = Date.now();
+    if (urlMatch) {
+      const url = urlMatch[0];
+      const leftover = raw.replace(url, "").trim();
+      items.unshift({
+        title: leftover.slice(0, 80) || detectPlatform(url) + " link",
+        contentType: "URL",
+        sourcePlatform: detectPlatform(url),
+        url,
+        mediaFile: "",
+        noteBody: "",
+        description: leftover.length > 80 ? leftover : "",
+        createdAt: now,
+        updatedAt: now,
+        tags: []
+      });
+    } else {
+      items.unshift({
+        title: "",
+        contentType: "NOTE",
+        sourcePlatform: "LOCAL",
+        url: "",
+        mediaFile: "",
+        noteBody: "",
+        description: raw,
+        createdAt: now,
+        updatedAt: now,
+        tags: []
+      });
+    }
+    $("quickNoteInput").value = "";
+    $("quickNoteInput").style.height = "42px";
+    renderChips(); renderLibrary();
+    await saveBackupJson();
+  }
+
+  $("quickNoteInput").addEventListener("input", (e) => {
+    e.target.style.height = "auto";
+    e.target.style.height = Math.min(e.target.scrollHeight, 140) + "px";
+  });
+  $("sendBtn").onclick = saveQuick;
+
+  $("attachBtn").onclick = () => $("fileInput").click();
+  $("fileInput").onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const fname = await uploadMediaFile(file);
+      const type = file.type.startsWith("video/") ? "VIDEO" : file.type.startsWith("audio/") ? "AUDIO" : "IMAGE";
+      const now = Date.now();
+      items.unshift({
+        title: file.name.replace(/\.[^.]+$/, ""),
+        contentType: type,
+        sourcePlatform: "LOCAL",
+        url: "",
+        mediaFile: fname,
+        noteBody: "",
+        description: "",
+        createdAt: now,
+        updatedAt: now,
+        tags: []
+      });
+      renderChips(); renderLibrary();
+      await saveBackupJson();
+    } catch (err) {
+      alert("Upload failed: " + err.message);
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  // Edit modal
+  function openEdit(idx) {
+    editingIndex = idx;
+    const item = items[idx];
+    $("editTitle").value = item.title || "";
+    $("editDesc").value = item.description || item.noteBody || "";
+    $("editUrl").value = item.url || "";
+    $("editTags").value = (item.tags || []).join(", ");
+    $("editDialog").showModal();
+  }
+  $("editCancel").onclick = () => $("editDialog").close();
+  $("editSave").onclick = async () => {
+    if (editingIndex < 0) return;
+    const item = items[editingIndex];
+    item.title = $("editTitle").value.trim();
+    item.description = $("editDesc").value.trim();
+    item.noteBody = "";
+    item.url = $("editUrl").value.trim();
+    item.tags = $("editTags").value.split(/[,#]/).map(s => s.trim().toLowerCase()).filter(Boolean);
+    item.updatedAt = Date.now();
+    $("editDialog").close();
+    renderChips(); renderLibrary();
+    await saveBackupJson();
+  };
+
+  // Tabs & controls
+  $("tabLibrary").onclick = () => { currentTab = "library"; renderCurrentView(); };
+  $("tabBoards").onclick = () => { currentTab = "boards"; renderCurrentView(); };
+  $("btnViewToggle").onclick = () => {
+    viewMode = viewMode === "grid" ? "feed" : "grid";
+    localStorage.setItem("mcl_view", viewMode);
+    renderCurrentView();
+  };
+  $("btnSync").onclick = syncFromDrive;
+  $("searchInput").addEventListener("input", (e) => { searchQuery = e.target.value; renderLibrary(); });
+})();
+</script>
+</body>
+</html>
