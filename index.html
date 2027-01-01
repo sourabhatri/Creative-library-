@@ -615,6 +615,31 @@
     }
     #fgCtxMenu.open { display: block; }
     .fg-input-lbl.scrub { cursor: ew-resize; }
+  
+    .fg-drop-overlay {
+      position: absolute; inset: 12px; border: 2.5px dashed var(--fg-accent);
+      background: rgba(13,153,255,0.12); border-radius: 16px;
+      display: none; align-items: center; justify-content: center;
+      color: #0B5394; font-size: 16px; font-weight: 700; z-index: 980; pointer-events: none;
+    }
+    .fg-drop-overlay.show { display: flex; }
+    .fg-audio-card {
+      width: 100%; height: 100%; display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 12px; background: #1E1E1E; color: #fff;
+      border: 1px solid #3E3E3E; box-shadow: 0 6px 18px rgba(0,0,0,0.2);
+      overflow: hidden;
+    }
+    .fg-audio-play {
+      width: 36px; height: 36px; border-radius: 50%; border: none;
+      background: var(--fg-accent); color: #fff; cursor: pointer; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
+    }
+    .fg-audio-info { flex: 1; min-width: 0; }
+    .fg-audio-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+    .fg-audio-bar-row { display: flex; align-items: center; gap: 6px; font-size: 10px; color: #B3B3B3; }
+    .fg-audio-seek { flex: 1; height: 4px; accent-color: var(--fg-accent); cursor: pointer; }
+    .fg-ctx-sep { height: 1px; background: var(--fg-border); margin: 4px 2px; }
+    .fg-ctx-hdr { font-size: 10px; font-weight: 700; color: var(--fg-muted); padding: 4px 9px 2px; text-transform: uppercase; letter-spacing: 0.04em; }
   </style>
 </head>
 <body>
@@ -819,6 +844,7 @@
         <div class="fg-save-pill" id="fgSaveStatus">All changes saved</div>
         <div class="fg-canvas-world" id="fgWorld"></div>
         <div id="fgOverlayLayer" style="position:absolute;inset:0;pointer-events:none;z-index:700;"></div>
+        <div class="fg-drop-overlay" id="fgDropOverlay">Drop image or audio files onto your board</div>
         <div class="fg-inline-banner" id="fgToast"></div>
 
         <!-- FLOATING BOTTOM-CENTER TOOLBAR (Figma UI3) -->
@@ -865,6 +891,7 @@
               <button class="fg-fly-item" data-pick-tool="STAR">Star</button>
               <div class="menu-sep" style="background:var(--fg-border)"></div>
               <button class="fg-fly-item" id="fgPlaceImageBtn">Place image… <span class="fg-fly-sc">⇧⌘K</span></button>
+              <button class="fg-fly-item" id="fgPlaceAudioBtn">Place audio…</button>
             </div>
           </div>
 
@@ -901,7 +928,8 @@
             <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5.8 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9z"/></svg>
           </button>
         </div>
-        <input type="file" id="fgImageUploadInput" accept="image/*" style="display:none;" />
+        <input type="file" id="fgImageUploadInput" accept="image/*" multiple style="display:none;" />
+        <input type="file" id="fgAudioUploadInput" accept="audio/*" multiple style="display:none;" />
       </main>
 
       <!-- RIGHT PROPERTIES PANEL -->
@@ -1111,21 +1139,40 @@
   </dialog>
 
   <!-- CANVAS CONTEXT MENU -->
-  <div id="fgCtxMenu">
+  <div id="fgCtxMenu" style="max-height:82vh;overflow-y:auto;">
+    <button class="fg-fly-item" data-ctx="copy">Copy <span class="fg-fly-sc">Ctrl+C</span></button>
+    <button class="fg-fly-item" data-ctx="cut">Cut <span class="fg-fly-sc">Ctrl+X</span></button>
+    <button class="fg-fly-item" data-ctx="paste">Paste here <span class="fg-fly-sc">Ctrl+V</span></button>
+    <button class="fg-fly-item" data-ctx="pasteReplace">Paste to replace <span class="fg-fly-sc">⇧Ctrl+V</span></button>
     <button class="fg-fly-item" data-ctx="dup">Duplicate <span class="fg-fly-sc">Ctrl+D</span></button>
-    <div class="menu-sep" style="background:var(--fg-border)"></div>
+    <div class="fg-ctx-sep"></div>
+    <button class="fg-fly-item" data-ctx="copyProps">Copy properties <span class="fg-fly-sc">Alt+Ctrl+C</span></button>
+    <button class="fg-fly-item" data-ctx="pasteProps">Paste properties <span class="fg-fly-sc">Alt+Ctrl+V</span></button>
+    <button class="fg-fly-item" data-ctx="copyCss">Copy as CSS</button>
+    <div class="fg-ctx-sep"></div>
+    <button class="fg-fly-item" data-ctx="group">Group selection <span class="fg-fly-sc">Ctrl+G</span></button>
+    <button class="fg-fly-item" data-ctx="ungroup">Ungroup <span class="fg-fly-sc">⇧Ctrl+G</span></button>
+    <button class="fg-fly-item" data-ctx="frameSel">Frame selection <span class="fg-fly-sc">Alt+Ctrl+G</span></button>
+    <button class="fg-fly-item" data-ctx="wrapSec">Wrap in section</button>
+    <button class="fg-fly-item" data-ctx="autoLayout">Tidy up (even row) <span class="fg-fly-sc">Alt+Ctrl+T</span></button>
+    <div class="fg-ctx-sep"></div>
     <button class="fg-fly-item" data-ctx="front">Bring to front <span class="fg-fly-sc">]</span></button>
     <button class="fg-fly-item" data-ctx="fwd">Bring forward <span class="fg-fly-sc">Ctrl+]</span></button>
     <button class="fg-fly-item" data-ctx="bwd">Send backward <span class="fg-fly-sc">Ctrl+[</span></button>
     <button class="fg-fly-item" data-ctx="back">Send to back <span class="fg-fly-sc">[</span></button>
-    <div class="menu-sep" style="background:var(--fg-border)"></div>
-    <button class="fg-fly-item" data-ctx="group">Group <span class="fg-fly-sc">Ctrl+G</span></button>
-    <button class="fg-fly-item" data-ctx="ungroup">Ungroup <span class="fg-fly-sc">⇧Ctrl+G</span></button>
+    <div class="fg-ctx-sep"></div>
+    <button class="fg-fly-item" data-ctx="rename">Rename <span class="fg-fly-sc">Ctrl+R</span></button>
+    <button class="fg-fly-item" data-ctx="matchSel">Select matching fill</button>
+    <button class="fg-fly-item" data-ctx="resetRot">Reset rotation</button>
     <button class="fg-fly-item" data-ctx="lock">Lock / Unlock <span class="fg-fly-sc">⇧Ctrl+L</span></button>
-    <button class="fg-fly-item" data-ctx="hide">Hide layer <span class="fg-fly-sc">⇧Ctrl+H</span></button>
+    <button class="fg-fly-item" data-ctx="hide">Hide / Show <span class="fg-fly-sc">⇧Ctrl+H</span></button>
     <button class="fg-fly-item" data-ctx="fliph">Flip horizontal <span class="fg-fly-sc">⇧H</span></button>
     <button class="fg-fly-item" data-ctx="flipv">Flip vertical <span class="fg-fly-sc">⇧V</span></button>
-    <div class="menu-sep" style="background:var(--fg-border)"></div>
+    <div class="fg-ctx-sep"></div>
+    <button class="fg-fly-item" data-ctx="selectAll">Select all <span class="fg-fly-sc">Ctrl+A</span></button>
+    <button class="fg-fly-item" data-ctx="zoomFit">Zoom to fit <span class="fg-fly-sc">⇧1</span></button>
+    <button class="fg-fly-item" data-ctx="toggleGrid">Show / hide grid</button>
+    <div class="fg-ctx-sep"></div>
     <button class="fg-fly-item" data-ctx="del" style="color:#ff7b72;">Delete <span class="fg-fly-sc">Del</span></button>
   </div>
 
@@ -1948,7 +1995,7 @@
   let panX = 40, panY = 30, zoom = 1, showGrid = true;
   let undoStack = [], redoStack = [], saveTimer = null;
   let savedSwatches = JSON.parse(localStorage.getItem("mcl_fg_swatches") || '["#0E5A4E","#0D99FF","#111827","#FFFFFF","#F59E0B","#EF4444","#10B981","#8B5CF6","#FFF59D","#E5E7EB"]');
-  let penPoints = [], spaceDown = false, altDown = false, hoverNodeId = null, activeGuides = [], activeMagnets = [], hotMagnet = null;
+  let penPoints = [], spaceDown = false, altDown = false, hoverNodeId = null, activeGuides = [], activeMagnets = [], hotMagnet = null, boardClipboard = [], copiedProps = null, lastCtxWorld = [160, 120], audioPlayers = {};
 
   function toast(msg) {
     const el = $("fgToast"); el.textContent = msg; el.style.display = "block";
@@ -2192,7 +2239,7 @@
   }
 
   function typeGlyph(t) {
-    return ({ FRAME:"#", SECTION:"⬚", RECT:"▭", ELLIPSE:"○", POLYGON:"△", STAR:"☆", LINE:"／", ARROW:"↗", TEXT:"T", STICKY:"▣", IMAGE:"🖼", BRUSH:"〰", PEN:"✒", GROUP:"⊞" })[t] || "•";
+    return ({ FRAME:"#", SECTION:"⬚", RECT:"▭", ELLIPSE:"○", POLYGON:"△", STAR:"☆", LINE:"／", ARROW:"↗", TEXT:"T", STICKY:"▣", IMAGE:"🖼", AUDIO:"♪", BRUSH:"〰", PEN:"✒", GROUP:"⊞" })[t] || "•";
   }
   function renderLayersList() {
     const el = $("fgLayersList"); el.innerHTML = "";
@@ -2280,7 +2327,7 @@
     const imgsAndNotes = items.slice(0, 40);
     if (!imgsAndNotes.length) { g.innerHTML = `<div style="grid-column:1/-1;font-size:11px;color:var(--fg-muted);padding:12px;">No Library items yet.</div>`; return; }
     imgsAndNotes.forEach(it => {
-      const card = document.createElement("div"); card.className = "fg-asset-card";
+      const card = document.createElement("div"); card.className = "fg-asset-card"; card.draggable = true; card.ondragstart = (ev) => ev.dataTransfer.setData("application/mcl-asset", JSON.stringify(it));
       if (it.mediaFile && it.contentType === "IMAGE") {
         const img = document.createElement("img"); getMediaUrl(it.mediaFile).then(u => { if (u) img.src = u; });
         card.appendChild(img);
@@ -2295,6 +2342,9 @@
         pushUndo();
         if (it.mediaFile && it.contentType === "IMAGE") {
           const obj = { id: uid("img"), type: "IMAGE", name: it.title || "Image", x: cx, y: cy, w: 260, h: 190, mediaFile: it.mediaFile, opacity: 100, radius: 8, rotation: 0 };
+          curObjs().push(obj); selectedIds = [obj.id];
+        } else if (it.mediaFile && it.contentType === "AUDIO") {
+          const obj = { id: uid("aud"), type: "AUDIO", name: it.title || "Audio", x: cx, y: cy, w: 270, h: 74, mediaFile: it.mediaFile, opacity: 100, radius: 12, rotation: 0 };
           curObjs().push(obj); selectedIds = [obj.id];
         } else {
           const obj = { id: uid("s"), type: "STICKY", name: it.title || "Library Note", x: cx, y: cy, w: 220, h: 150, text: it.noteBody || it.title || it.url, fill: "#FFF59D", textColor: "#1F2937", opacity: 100, radius: 6, rotation: 0 };
@@ -2493,6 +2543,65 @@
         if (o.resizeMode === "AUTO_WIDTH") { el.style.width = "auto"; el.style.height = "auto"; }
         if (o.resizeMode === "AUTO_HEIGHT") { el.style.height = "auto"; }
         el.textContent = o.text || "Type something";
+            } else if (o.type === "AUDIO") {
+        const card = document.createElement("div");
+        card.className = "fg-audio-card";
+        card.innerHTML = `<button class="fg-audio-play" title="Play / Pause">▶</button>
+          <div class="fg-audio-info">
+            <div class="fg-audio-name">${escHtml(o.name || "Audio clip")}</div>
+            <div class="fg-audio-bar-row">
+              <span class="aud-cur">0:00</span>
+              <input class="fg-audio-seek" type="range" min="0" max="100" value="0" />
+              <span class="aud-dur">--:--</span>
+            </div>
+          </div>`;
+        const playBtn = card.querySelector(".fg-audio-play");
+        const seek = card.querySelector(".fg-audio-seek");
+        const curLbl = card.querySelector(".aud-cur");
+        const durLbl = card.querySelector(".aud-dur");
+        const fmtT = (sec) => { if (!isFinite(sec)) return "--:--"; const m = Math.floor(sec/60), s = Math.floor(sec%60); return `${m}:${String(s).padStart(2,"0")}`; };
+
+        let aud = audioPlayers[o.id];
+        const bindAudio = () => {
+          if (!aud) return;
+          playBtn.textContent = aud.paused ? "▶" : "❚❚";
+          durLbl.textContent = fmtT(aud.duration);
+          curLbl.textContent = fmtT(aud.currentTime);
+          if (aud.duration) seek.value = Math.round((aud.currentTime / aud.duration) * 100);
+          aud.ontimeupdate = () => { curLbl.textContent = fmtT(aud.currentTime); if (aud.duration) seek.value = Math.round((aud.currentTime / aud.duration) * 100); };
+          aud.onloadedmetadata = () => { durLbl.textContent = fmtT(aud.duration); };
+          aud.onended = () => { playBtn.textContent = "▶"; };
+        };
+        if (aud) bindAudio();
+
+        playBtn.onpointerdown = (ev) => ev.stopPropagation();
+        seek.onpointerdown = (ev) => ev.stopPropagation();
+        playBtn.onclick = async (ev) => {
+          ev.stopPropagation();
+          if (!aud) {
+            const url = o.src || (o.mediaFile ? await getMediaUrl(o.mediaFile) : "");
+            if (!url) return toast("Audio file not found");
+            // Plain in-page Audio object with zero MediaSession metadata -> no lock-screen/wall notification
+            aud = new Audio(url);
+            aud.preload = "metadata";
+            audioPlayers[o.id] = aud;
+            bindAudio();
+          }
+          if (aud.paused) {
+            // Pause any other playing board audio
+            Object.entries(audioPlayers).forEach(([k, a]) => { if (k !== o.id && !a.paused) a.pause(); });
+            aud.play().catch(() => toast("Could not play audio"));
+            playBtn.textContent = "❚❚";
+          } else {
+            aud.pause();
+            playBtn.textContent = "▶";
+          }
+        };
+        seek.oninput = (ev) => {
+          ev.stopPropagation();
+          if (aud && aud.duration) aud.currentTime = (ev.target.value / 100) * aud.duration;
+        };
+        el.appendChild(card);
       } else if (o.type === "IMAGE") {
         el.style.borderRadius = (o.radius || 0) + "px";
         el.style.overflow = "hidden";
@@ -3351,18 +3460,100 @@
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   });
 
-  // Place image from disk
+
+  // Place audio button & upload handlers (images + audio, multi-file)
+  async function addMediaFilesToBoard(files, wx, wy) {
+    let offset = 0;
+    for (const f of files) {
+      const isImg = f.type.startsWith("image/");
+      const isAud = f.type.startsWith("audio/");
+      if (!isImg && !isAud) continue;
+      const localUrl = URL.createObjectURL(f);
+      pushUndo();
+      if (isImg) {
+        const obj = { id: uid("img"), type: "IMAGE", name: f.name.replace(/\.[^.]+$/,""), x: wx + offset, y: wy + offset, w: 280, h: 200, src: localUrl, mediaFile: null, opacity: 100, radius: 6, rotation: 0 };
+        curObjs().push(obj); selectedIds = [obj.id];
+        renderAllEditor();
+        // Also upload silently to Drive in background when signed in
+        if (accessToken) {
+          toast("Syncing image to Drive…");
+          try { obj.mediaFile = await uploadMediaFile(f, "board"); scheduleSaveBoard(); toast("Image saved to Drive"); }
+          catch { toast("Image added locally"); }
+        }
+      } else if (isAud) {
+        const obj = { id: uid("aud"), type: "AUDIO", name: f.name.replace(/\.[^.]+$/,""), x: wx + offset, y: wy + offset, w: 280, h: 74, src: localUrl, mediaFile: null, opacity: 100, radius: 12, rotation: 0 };
+        curObjs().push(obj); selectedIds = [obj.id];
+        renderAllEditor();
+        if (accessToken) {
+          toast("Syncing audio to Drive…");
+          try { obj.mediaFile = await uploadMediaFile(f, "board"); scheduleSaveBoard(); toast("Audio saved to Drive"); }
+          catch { toast("Audio added locally"); }
+        }
+      }
+      offset += 24;
+    }
+  }
   $("fgPlaceImageBtn").onclick = () => { closeAllMenus(); $("fgImageUploadInput").click(); };
+  $("fgPlaceAudioBtn").onclick = () => { closeAllMenus(); $("fgAudioUploadInput").click(); };
   $("fgImageUploadInput").onchange = async (e) => {
-    const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+    const files = [...(e.target.files || [])]; e.target.value = ""; if (!files.length) return;
     const rect = stage.getBoundingClientRect();
-    const cx = (rect.width/2 - panX) / zoom - 130, cy = (rect.height/2 - panY) / zoom - 90;
-    toast("Uploading image to Drive…");
-    const saved = await uploadMediaFile(f, "board");
-    pushUndo();
-    const obj = { id: uid("img"), type: "IMAGE", name: f.name, x: cx, y: cy, w: 280, h: 200, mediaFile: saved, opacity: 100, radius: 6, rotation: 0 };
-    curObjs().push(obj); selectedIds = [obj.id]; renderAllEditor(); toast("Image added");
+    await addMediaFilesToBoard(files, (rect.width/2 - panX)/zoom - 130, (rect.height/2 - panY)/zoom - 90);
   };
+  $("fgAudioUploadInput").onchange = async (e) => {
+    const files = [...(e.target.files || [])]; e.target.value = ""; if (!files.length) return;
+    const rect = stage.getBoundingClientRect();
+    await addMediaFilesToBoard(files, (rect.width/2 - panX)/zoom - 140, (rect.height/2 - panY)/zoom - 37);
+  };
+
+  // Native Drag & Drop onto Creative Board stage (files from PC/Mac OR items from Assets tab)
+  const dropOv = $("fgDropOverlay");
+  stage.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropOv.classList.add("show");
+  });
+  stage.addEventListener("dragleave", (e) => {
+    if (!stage.contains(e.relatedTarget)) dropOv.classList.remove("show");
+  });
+  stage.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    dropOv.classList.remove("show");
+    const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+    const assetJson = e.dataTransfer.getData("application/mcl-asset");
+    if (assetJson) {
+      try {
+        const it = JSON.parse(assetJson);
+        pushUndo();
+        if (it.mediaFile && it.contentType === "IMAGE") {
+          const obj = { id: uid("img"), type: "IMAGE", name: it.title || "Image", x: wx - 130, y: wy - 95, w: 260, h: 190, mediaFile: it.mediaFile, opacity: 100, radius: 8, rotation: 0 };
+          curObjs().push(obj); selectedIds = [obj.id];
+        } else if (it.mediaFile && it.contentType === "AUDIO") {
+          const obj = { id: uid("aud"), type: "AUDIO", name: it.title || "Audio", x: wx - 135, y: wy - 37, w: 270, h: 74, mediaFile: it.mediaFile, opacity: 100, radius: 12, rotation: 0 };
+          curObjs().push(obj); selectedIds = [obj.id];
+        } else {
+          const obj = { id: uid("s"), type: "STICKY", name: it.title || "Note", x: wx - 100, y: wy - 70, w: 200, h: 140, text: it.noteBody || it.title || it.url, fill: "#FFF59D", textColor: "#1F2937", opacity: 100, radius: 6, rotation: 0 };
+          curObjs().push(obj); selectedIds = [obj.id];
+        }
+        renderAllEditor(); toast("Asset placed");
+      } catch {}
+      return;
+    }
+    const files = [...(e.dataTransfer.files || [])];
+    if (files.length) await addMediaFilesToBoard(files, wx - 120, wy - 70);
+  });
+
+  // Paste image directly from clipboard (Ctrl+V) onto open Creative Board
+  window.addEventListener("paste", async (e) => {
+    if (!$("boardEditorView").classList.contains("open")) return;
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) {
+      e.preventDefault();
+      const rect = stage.getBoundingClientRect();
+      await addMediaFilesToBoard(files, (rect.width/2 - panX)/zoom - 130, (rect.height/2 - panY)/zoom - 90);
+    }
+  });
+
 
   // Export (PNG / SVG / JSON)
   function exportPage(fmt, scale = 2) {
@@ -3490,40 +3681,123 @@
     if (map[k]) setTool(map[k]);
   });
   
-  // Right-click Context Menu on Canvas
+  // Right-click Context Menu on Canvas (works on single, multi-select, AND empty canvas!)
   stage.addEventListener("contextmenu", (e) => {
     e.preventDefault();
+    lastCtxWorld = screenToWorld(e.clientX, e.clientY);
     const connHit = e.target.getAttribute && e.target.getAttribute("data-conn-hit");
     const hitNode = e.target.closest(".fg-node");
-    if (!connHit && !hitNode) return;
-    const id = connHit || hitNode.dataset.id;
-    if (!selectedIds.includes(id)) { selectedIds = [id]; renderAllEditor(); }
+    if (connHit || hitNode) {
+      const id = connHit || hitNode.dataset.id;
+      if (!selectedIds.includes(id)) { selectedIds = [id]; renderAllEditor(); }
+    }
     const cm = $("fgCtxMenu");
-    cm.style.left = Math.min(window.innerWidth - 210, e.clientX) + "px";
-    cm.style.top = Math.min(window.innerHeight - 360, e.clientY) + "px";
+    cm.style.left = Math.min(window.innerWidth - 220, e.clientX) + "px";
+    cm.style.top = Math.min(window.innerHeight - 480, Math.max(8, e.clientY)) + "px";
     cm.classList.add("open");
   });
+  function wrapSelectionIn(containerType) {
+    const sel = curObjs().filter(o => selectedIds.includes(o.id));
+    if (!sel.length) return;
+    pushUndo();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    sel.forEach(o => { minX = Math.min(minX, o.x); minY = Math.min(minY, o.y); maxX = Math.max(maxX, o.x+(o.w||100)); maxY = Math.max(maxY, o.y+(o.h||60)); });
+    const pad = 20;
+    const box = {
+      id: uid(containerType==="FRAME"?"f":"sec"), type: containerType,
+      name: containerType === "FRAME" ? "Frame" : "Section",
+      x: minX - pad, y: minY - pad, w: Math.max(120, maxX - minX + pad*2), h: Math.max(80, maxY - minY + pad*2),
+      fill: containerType === "FRAME" ? "#FFFFFF" : "#F3F4F6",
+      stroke: "#CBD5E1", strokeWidth: 1, radius: 10, clip: containerType === "FRAME", opacity: 100, rotation: 0
+    };
+    const firstIdx = curObjs().findIndex(o => selectedIds.includes(o.id));
+    curObjs().splice(Math.max(0, firstIdx), 0, box);
+    selectedIds = [box.id];
+    renderAllEditor();
+  }
+  function tidyUpSelection() {
+    const sel = curObjs().filter(o => selectedIds.includes(o.id) && !o.locked && !isConnector(o));
+    if (sel.length < 2) return toast("Select 2+ objects to tidy up");
+    pushUndo();
+    sel.sort((a,b) => a.x - b.x);
+    let curX = sel[0].x;
+    const avgY = sel.reduce((s,o) => s + o.y, 0) / sel.length;
+    sel.forEach(o => { o.x = curX; o.y = avgY; curX += (o.w||100) + 20; });
+    renderAllEditor(); toast("Tidied into even row");
+  }
   document.querySelectorAll("#fgCtxMenu [data-ctx]").forEach(btn => {
     btn.onclick = () => {
       closeAllMenus();
       const a = btn.dataset.ctx;
-      if (a === "dup") duplicateSelected();
+      if (a === "copy") { boardClipboard = curObjs().filter(o => selectedIds.includes(o.id)).map(o => JSON.parse(JSON.stringify(o))); toast(`Copied ${boardClipboard.length} item(s)`); }
+      else if (a === "cut") { boardClipboard = curObjs().filter(o => selectedIds.includes(o.id)).map(o => JSON.parse(JSON.stringify(o))); deleteSelected(); }
+      else if (a === "paste") {
+        if (!boardClipboard.length) return toast("Nothing copied yet");
+        pushUndo();
+        const nid = [];
+        boardClipboard.forEach((o, i) => {
+          const copy = JSON.parse(JSON.stringify(o));
+          copy.id = uid("o"); copy.x = lastCtxWorld[0] + i*16; copy.y = lastCtxWorld[1] + i*16;
+          curObjs().push(copy); nid.push(copy.id);
+        });
+        selectedIds = nid; renderAllEditor();
+      }
+      else if (a === "pasteReplace") {
+        if (!boardClipboard.length || !selectedIds.length) return;
+        const target = findObj(selectedIds[0]); if (!target) return;
+        pushUndo();
+        const copy = JSON.parse(JSON.stringify(boardClipboard[0]));
+        copy.id = uid("o"); copy.x = target.x; copy.y = target.y;
+        curPage().objects = curObjs().map(o => o.id === target.id ? copy : o);
+        selectedIds = [copy.id]; renderAllEditor();
+      }
+      else if (a === "dup") duplicateSelected();
+      else if (a === "copyProps") {
+        const o = findObj(selectedIds[0]); if (!o) return;
+        copiedProps = { fill: o.fill, stroke: o.stroke, strokeWidth: o.strokeWidth, strokeStyle: o.strokeStyle, radius: o.radius, opacity: o.opacity, effects: JSON.parse(JSON.stringify(o.effects||[])) };
+        toast("Copied properties");
+      }
+      else if (a === "pasteProps") {
+        if (!copiedProps || !selectedIds.length) return toast("Copy properties first");
+        pushUndo();
+        selectedIds.forEach(id => { const o = findObj(id); if (o) Object.assign(o, JSON.parse(JSON.stringify(copiedProps))); });
+        renderAllEditor(); toast("Pasted properties");
+      }
+      else if (a === "copyCss") {
+        const o = findObj(selectedIds[0]); if (!o) return;
+        const css = `width: ${Math.round(o.w||0)}px; height: ${Math.round(o.h||0)}px; background: ${o.fill||"transparent"}; border-radius: ${o.radius||0}px; opacity: ${(o.opacity??100)/100};`;
+        navigator.clipboard?.writeText(css); toast("Copied CSS snippet");
+      }
+      else if (a === "group") groupSelected();
+      else if (a === "ungroup") ungroupSelected();
+      else if (a === "frameSel") wrapSelectionIn("FRAME");
+      else if (a === "wrapSec") wrapSelectionIn("SECTION");
+      else if (a === "autoLayout") tidyUpSelection();
       else if (a === "front") reorderZ("front");
       else if (a === "fwd") reorderZ("fwd");
       else if (a === "bwd") reorderZ("bwd");
       else if (a === "back") reorderZ("back");
-      else if (a === "group") groupSelected();
-      else if (a === "ungroup") ungroupSelected();
+      else if (a === "rename") {
+        const o = findObj(selectedIds[0]); if (!o) return;
+        const nn = prompt("Rename layer:", o.name || o.type);
+        if (nn && nn.trim()) { pushUndo(); o.name = nn.trim(); o.customNamed = true; renderLayersList(); }
+      }
+      else if (a === "matchSel") {
+        const o = findObj(selectedIds[0]); if (!o) return;
+        selectedIds = curObjs().filter(x => !x.hidden && x.fill === o.fill && x.type === o.type).map(x => x.id);
+        renderAllEditor(); toast(`Selected ${selectedIds.length} matching`);
+      }
+      else if (a === "resetRot") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.rotation=0;}); renderAllEditor(); }
       else if (a === "lock") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.locked=!o.locked;}); renderAllEditor(); }
       else if (a === "hide") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.hidden=!o.hidden;}); renderAllEditor(); }
       else if (a === "fliph") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.flipH=!o.flipH;}); renderCanvas(); }
       else if (a === "flipv") { pushUndo(); selectedIds.forEach(id=>{const o=findObj(id); if(o) o.flipV=!o.flipV;}); renderCanvas(); }
+      else if (a === "selectAll") { selectedIds = curObjs().filter(o => !o.hidden && !o.locked).map(o => o.id); renderAllEditor(); }
+      else if (a === "zoomFit") zoomToFit(false);
+      else if (a === "toggleGrid") { showGrid = !showGrid; $("fgStage").classList.toggle("grid-on", showGrid); }
       else if (a === "del") deleteSelected();
     };
   });
-
-  // Add X = Elbowed Arrow + [ / ] z-order shortcuts
-  const _origMapLine = 'const map = { v:"SELECT", h:"HAND", k:"SCALE", f:"FRAME", s:"SECTION", r:"RECT", o:"ELLIPSE", l:"LINE", p:"PEN", t:"TEXT", n:"STICKY", c:"COMMENT" };';
 
   window.addEventListener("keyup", (e) => {
     if (e.code === "Space") { spaceDown = false; $("fgStage").style.cursor = activeTool === "HAND" ? "grab" : "default"; }
