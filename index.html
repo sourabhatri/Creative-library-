@@ -841,7 +841,7 @@
         <button class="fg-sidebar-toggle-float fg-float-right" id="btnExpandRight" title="Show right panel">
           <svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
         </button>
-        <div class="fg-save-pill" id="fgSaveStatus">All changes saved</div>
+        <div class="fg-save-pill" id="fgSaveStatus" style="cursor:pointer;" title="Click to sync latest changes from Drive">All changes saved</div>
         <div class="fg-canvas-world" id="fgWorld"></div>
         <div id="fgOverlayLayer" style="position:absolute;inset:0;pointer-events:none;z-index:700;"></div>
         <div class="fg-drop-overlay" id="fgDropOverlay">Drop image or audio files onto your board</div>
@@ -1487,7 +1487,7 @@
       const bf = rf.find(f => f.name === "library_backup.json");
       if (bf) {
         backupFileId = bf.id;
-        const r = await driveFetch(`${DRIVE_API}/files/${bf.id}?alt=media`);
+        const r = await driveFetch(`${DRIVE_API}/files/${bf.id}?alt=media`, { cache: 'no-store' });
         const d = await r.json();
         items = Array.isArray(d.items) ? d.items : [];
       }
@@ -1502,7 +1502,7 @@
       const idxF = bof.find(f => f.name === "boards_index.json");
       if (idxF) {
         boardsIndexFileId = idxF.id;
-        const r = await driveFetch(`${DRIVE_API}/files/${idxF.id}?alt=media`);
+        const r = await driveFetch(`${DRIVE_API}/files/${idxF.id}?alt=media`, { cache: 'no-store' });
         const arr = await r.json();
         boardsMeta = Array.isArray(arr) ? arr : [];
       }
@@ -2027,6 +2027,7 @@
   $("btnOpenBoards").onclick = () => { showScreen("boards"); renderBoardsManager(); };
   $("menuBoards").onclick = () => { closeAllMenus(); showScreen("boards"); renderBoardsManager(); };
   $("btnBoardsBack").onclick = () => { showScreen("library"); renderLibrary(); };
+  if ($("fgSaveStatus")) $("fgSaveStatus").onclick = async () => { if (!activeBoard) return; $("fgSaveStatus").textContent = "Syncing…"; await syncFromDrive(); await openBoardEditor(activeBoard.meta.id); };
   $("boardsSearchInput").oninput = (e) => { bhSearch = e.target.value.trim(); renderBoardsManager(); };
   $("bhGridBtn").onclick = () => { bhView = "GRID"; $("bhGridBtn").classList.add("active"); $("bhListBtn").classList.remove("active"); renderBoardsManager(); };
   $("bhListBtn").onclick = () => { bhView = "LIST"; $("bhListBtn").classList.add("active"); $("bhGridBtn").classList.remove("active"); renderBoardsManager(); };
@@ -2138,8 +2139,17 @@
       text: o.text || "",
       textColor: textHex,
       fontSize: Number(o.fontSize ?? o.fontSizeSp ?? (webType === "TEXT" ? 20 : 14)),
-      fontFamily: o.fontFamily || "Inter",
+      fontFamily: ({"DEFAULT":"Inter","SANS":"sans-serif","SERIF":"Georgia, serif","MONO":"monospace","CURSIVE":"cursive"})[String(o.fontFamily||"").toUpperCase()] || o.fontFamily || "Inter",
       fontWeight: o.bold ? 700 : Number(o.fontWeight || 500),
+      italic: !!o.italic || String(o.fontStyle || "").toLowerCase() === "italic",
+      fontStyle: (o.italic || String(o.fontStyle || "").toLowerCase() === "italic") ? "italic" : "normal",
+      textAlign: String(o.textAlign || "left").toLowerCase(),
+      strokeStyle: String(o.strokeStyle || "solid").toLowerCase(),
+      closed: !!o.closed,
+      flipH: !!o.flipH,
+      flipV: !!o.flipV,
+      shadow: !!o.shadow,
+      libraryUrl: (o.libraryUrl && o.libraryUrl !== "null") ? o.libraryUrl : null,
       locked: !!o.locked,
       hidden: o.visible === false ? true : !!o.hidden,
       mediaFile: mFile,
@@ -2195,13 +2205,14 @@
     let shapeKind = "ROUNDED_RECT";
     if (wt === "RECT") { aType = "SHAPE"; shapeKind = Number(o.radius || 0) > 2 ? "ROUNDED_RECT" : "RECT"; }
     else if (wt === "ELLIPSE") { aType = "SHAPE"; shapeKind = "CIRCLE"; }
-    else if (wt === "POLYGON" || wt === "STAR") { aType = "SHAPE"; shapeKind = "ROUNDED_RECT"; }
+    else if (wt === "POLYGON" || wt === "TRIANGLE") { aType = "SHAPE"; shapeKind = "TRIANGLE"; }
+    else if (wt === "STAR") { aType = "SHAPE"; shapeKind = "STAR"; }
     else if (wt === "STICKY") { aType = "STICKY_NOTE"; }
     else if (wt === "TEXT") { aType = "TEXT"; }
     else if (wt === "FRAME" || wt === "SECTION") { aType = "FRAME"; }
     else if (wt === "IMAGE") { aType = "IMAGE"; }
     else if (wt === "VIDEO") { aType = "VIDEO"; }
-    else if (wt === "AUDIO") { aType = "STICKY_NOTE"; }
+    else if (wt === "AUDIO") { aType = "AUDIO"; }
     else if (wt === "ARROW" || wt === "ELBOW_ARROW" || wt === "CURVED_ARROW") { aType = "CONNECTOR"; shapeKind = (o.endCap === "NONE") ? "LINE" : "ARROW"; }
     else if (wt === "LINE") { aType = "CONNECTOR"; shapeKind = "LINE"; }
     else if (wt === "PEN" || wt === "BRUSH" || wt === "STROKE") { aType = "STROKE"; }
@@ -2244,13 +2255,20 @@
       fillColorArgb: hexToArgb(o.fill || "#0D99FF"),
       textColorArgb: hexToArgb(wt === "TEXT" ? (o.fill || "#1A1C1B") : (o.textColor || "#1A1C1B"), -15066085),
       strokeColorArgb: hexToArgb(o.stroke || "#0E5A4E", -15836594),
-      strokeWidth: Number(o.strokeWidth || 0),
+      strokeWidth: isConn ? Math.max(2, Number(o.strokeWidth || 3)) : Number(o.strokeWidth || 0),
       opacity: Math.max(0, Math.min(1, Number(o.opacity ?? 100) / 100)),
       cornerRadius: Number(o.radius || 0),
       fontSizeSp: Number(o.fontSize || 18),
-      fontFamily: "DEFAULT",
+      fontFamily: /serif/i.test(o.fontFamily||"") && !/sans/i.test(o.fontFamily||"") ? "SERIF" : /mono/i.test(o.fontFamily||"") ? "MONO" : /cursive/i.test(o.fontFamily||"") ? "CURSIVE" : /sans|inter|roboto/i.test(o.fontFamily||"") ? "SANS" : "DEFAULT",
       bold: Number(o.fontWeight || 400) >= 600,
-      italic: false,
+      italic: !!o.italic || String(o.fontStyle || "").toLowerCase() === "italic",
+      textAlign: String(o.textAlign || "left").toLowerCase(),
+      strokeStyle: String(o.strokeStyle || "solid").toLowerCase(),
+      closed: !!o.closed,
+      flipH: !!o.flipH,
+      flipV: !!o.flipV,
+      shadow: !!o.shadow,
+      libraryUrl: o.libraryUrl || "",
       shapeKind: shapeKind,
       lineType: o.lineType || "STRAIGHT",
       startCap: o.startCap || "NONE",
@@ -2303,7 +2321,7 @@
       activeBoard = normalizeBoardDoc(preloaded, meta);
     } else if (boardFileIds[id]) {
       try {
-        const r = await driveFetch(`${DRIVE_API}/files/${boardFileIds[id]}?alt=media`);
+        const r = await driveFetch(`${DRIVE_API}/files/${boardFileIds[id]}?alt=media`, { cache: 'no-store' });
         activeBoard = normalizeBoardDoc(await r.json(), meta);
       } catch {
         activeBoard = normalizeBoardDoc(null, meta);
@@ -2713,13 +2731,19 @@
     }
     return { d: `M${x1},${y1} L${x2},${y2}`, mx: (x1+x2)/2, my: (y1+y2)/2 };
   }
-  function makeCapMarker(id, cap, color, isStart) {
+  function makeCapMarker(id, cap, color, isStart, strokeW = 2) {
     if (!cap || cap === "NONE") return "";
     const orient = isStart ? "auto-start-reverse" : "auto";
-    if (cap === "LINE_ARROW") return `<marker id="${id}" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="${orient}"><path d="M2,1.5 L10,6 L2,10.5" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
-    if (cap === "TRIANGLE") return `<marker id="${id}" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="${orient}"><path d="M1,1 L10,5.5 L1,10 Z" fill="${color}"/></marker>`;
-    if (cap === "DIAMOND") return `<marker id="${id}" markerWidth="12" markerHeight="12" refX="6" refY="6" orient="${orient}"><path d="M1,6 L6,1 L11,6 L6,11 Z" fill="${color}"/></marker>`;
-    if (cap === "CIRCLE") return `<marker id="${id}" markerWidth="10" markerHeight="10" refX="5" refY="5" orient="${orient}"><circle cx="5" cy="5" r="3.6" fill="${color}"/></marker>`;
+    const sw = Math.max(1.5, Math.min(4, Number(strokeW || 2)));
+    const tip = Math.round(9 + sw * 1.4);
+    const half = (tip / 2).toFixed(1);
+    const edge = (tip - 1.5).toFixed(1);
+    const pad = 2;
+    const ms = tip + pad * 2;
+    if (cap === "LINE_ARROW") return `<marker id="${id}" markerUnits="userSpaceOnUse" markerWidth="${ms}" markerHeight="${ms}" viewBox="0 0 ${ms} ${ms}" refX="${(pad + Number(edge)).toFixed(1)}" refY="${(pad + Number(half)).toFixed(1)}" orient="${orient}"><path d="M${pad + 1.5},${pad + 1.5} L${pad + Number(edge)},${pad + Number(half)} L${pad + 1.5},${pad + tip - 1.5}" fill="none" stroke="${color}" stroke-width="${Math.max(1.6, Math.min(2.6, sw * 0.7)).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
+    if (cap === "TRIANGLE") return `<marker id="${id}" markerUnits="userSpaceOnUse" markerWidth="${ms}" markerHeight="${ms}" viewBox="0 0 ${ms} ${ms}" refX="${(pad + Number(edge)).toFixed(1)}" refY="${(pad + Number(half)).toFixed(1)}" orient="${orient}"><path d="M${pad + 1},${pad + 1.5} L${pad + Number(edge)},${pad + Number(half)} L${pad + 1},${pad + tip - 1.5} Z" fill="${color}"/></marker>`;
+    if (cap === "DIAMOND") return `<marker id="${id}" markerUnits="userSpaceOnUse" markerWidth="${ms}" markerHeight="${ms}" viewBox="0 0 ${ms} ${ms}" refX="${(pad + Number(half)).toFixed(1)}" refY="${(pad + Number(half)).toFixed(1)}" orient="${orient}"><path d="M${pad + 1},${pad + Number(half)} L${pad + Number(half)},${pad + 1} L${pad + Number(edge)},${pad + Number(half)} L${pad + Number(half)},${pad + tip - 1} Z" fill="${color}"/></marker>`;
+    if (cap === "CIRCLE") return `<marker id="${id}" markerUnits="userSpaceOnUse" markerWidth="${ms}" markerHeight="${ms}" viewBox="0 0 ${ms} ${ms}" refX="${(pad + Number(half)).toFixed(1)}" refY="${(pad + Number(half)).toFixed(1)}" orient="${orient}"><circle cx="${(pad + Number(half)).toFixed(1)}" cy="${(pad + Number(half)).toFixed(1)}" r="${Math.max(3, sw * 1.15).toFixed(1)}" fill="${color}"/></marker>`;
     return "";
   }
   function syncConnectorBounds() {
@@ -2789,12 +2813,24 @@
         el.style.background = o.fill || "#0D99FF";
         el.style.borderRadius = o.type === "ELLIPSE" ? "50%" : (o.radius || 0) + "px";
         if (o.stroke && (o.strokeWidth || 0) > 0) el.style.border = `${o.strokeWidth}px ${o.strokeStyle||"solid"} ${o.stroke}`;
-        if (fx.boxShadow) el.style.boxShadow = fx.boxShadow;
+        if (fx.boxShadow || o.shadow) el.style.boxShadow = fx.boxShadow || "0 6px 18px rgba(0,0,0,0.18)";
+        if (o.text) {
+          const lbl = document.createElement("div");
+          lbl.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;color:${o.textColor||"#1F2937"};font-size:${o.fontSize||14}px;font-weight:${o.fontWeight||500};pointer-events:none;word-break:break-word;`;
+          lbl.textContent = o.text;
+          el.appendChild(lbl);
+        }
       } else if (o.type === "POLYGON" || o.type === "STAR") {
         const pts = o.type === "POLYGON"
           ? "50,5 95,90 5,90"
           : "50,5 63,36 96,36 69,56 79,90 50,70 21,90 31,56 4,36 37,36";
         el.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;overflow:visible;"><polygon points="${pts}" fill="${o.fill||"#0D99FF"}" stroke="${o.stroke||"none"}" stroke-width="${o.strokeWidth||0}"/></svg>`;
+        if (o.text) {
+          const lbl = document.createElement("div");
+          lbl.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;color:${o.textColor||"#1F2937"};font-size:${o.fontSize||14}px;font-weight:${o.fontWeight||500};pointer-events:none;word-break:break-word;`;
+          lbl.textContent = o.text;
+          el.appendChild(lbl);
+        }
       } else if (o.type === "STICKY") {
         el.style.background = o.fill || "#FFF59D";
         el.style.borderRadius = (o.radius ?? 6) + "px";
@@ -2813,6 +2849,7 @@
         el.style.fontWeight = o.fontWeight || 500;
         el.style.lineHeight = o.lineHeight || 1.3;
         el.style.letterSpacing = (o.letterSpacing || 0) + "px";
+        el.style.fontStyle = o.italic ? "italic" : "normal";
         el.style.textAlign = o.textAlign || "left";
         el.style.whiteSpace = o.resizeMode === "AUTO_WIDTH" ? "pre" : "pre-wrap";
         el.style.wordBreak = "break-word";
@@ -2881,12 +2918,50 @@
       } else if (o.type === "IMAGE") {
         el.style.borderRadius = (o.radius || 0) + "px";
         el.style.overflow = "hidden";
-        if (fx.boxShadow) el.style.boxShadow = fx.boxShadow;
+        if (fx.boxShadow || o.shadow) el.style.boxShadow = fx.boxShadow || "0 6px 18px rgba(0,0,0,0.18)";
         const img = document.createElement("img");
         img.style.cssText = "width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;";
         if (o.src) img.src = o.src;
         else if (o.mediaFile) getMediaUrl(o.mediaFile).then(u => { if (u) img.src = u; });
+        else if (o.libraryUrl) {
+          const yid = ytId(o.libraryUrl);
+          if (yid) img.src = `https://img.youtube.com/vi/${yid}/hqdefault.jpg`;
+          else getLinkPreviewThumb(o.libraryUrl).then(u => { if (u) img.src = u; });
+        }
         el.appendChild(img);
+      } else if (o.type === "VIDEO") {
+        el.style.borderRadius = (o.radius || 10) + "px";
+        el.style.overflow = "hidden";
+        el.style.background = "#111827";
+        if (fx.boxShadow || o.shadow) el.style.boxShadow = fx.boxShadow || "0 6px 18px rgba(0,0,0,0.22)";
+        if (o.mediaFile || o.src) {
+          const vid = document.createElement("video");
+          vid.style.cssText = "width:100%;height:100%;object-fit:contain;display:block;background:#000;";
+          vid.controls = true;
+          vid.onclick = (ev) => ev.stopPropagation();
+          vid.onpointerdown = (ev) => ev.stopPropagation();
+          if (o.src) vid.src = o.src;
+          else getMediaUrl(o.mediaFile).then(u => { if (u) vid.src = u; });
+          el.appendChild(vid);
+        } else if (o.libraryUrl) {
+          const yid = ytId(o.libraryUrl);
+          const wrap = document.createElement("div");
+          wrap.style.cssText = "position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;cursor:pointer;";
+          if (yid) {
+            const img = document.createElement("img");
+            img.src = `https://img.youtube.com/vi/${yid}/hqdefault.jpg`;
+            img.style.cssText = "width:100%;height:100%;object-fit:cover;";
+            wrap.appendChild(img);
+          }
+          const play = document.createElement("div");
+          play.style.cssText = "position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,0.68);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;";
+          play.textContent = "▶";
+          wrap.appendChild(play);
+          wrap.ondblclick = (ev) => { ev.stopPropagation(); window.open(o.libraryUrl, "_blank"); };
+          el.appendChild(wrap);
+        } else {
+          el.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#9CA3AF;font-size:13px;">🎬 ${escHtml(o.name||"Video")}</div>`;
+        }
       } else if (isConnector(o)) {
         const { s, e } = getConnectorEndpoints(o);
         const color = o.stroke || "#1F2937";
@@ -2896,8 +2971,8 @@
         const x1 = s.x - o.x, y1 = s.y - o.y, x2 = e.x - o.x, y2 = e.y - o.y;
         const { d, mx, my } = buildConnectorPath(o, x1, y1, x2, y2, s.magnet, e.magnet);
         const dash = o.strokeStyle === "dashed" ? "8 5" : o.strokeStyle === "dotted" ? "2 5" : "";
-        const mStart = makeCapMarker(`ms_${o.id}`, startCap, color, true);
-        const mEnd = makeCapMarker(`me_${o.id}`, endCap, color, false);
+        const mStart = makeCapMarker(`ms_${o.id}`, startCap, color, true, sw);
+        const mEnd = makeCapMarker(`me_${o.id}`, endCap, color, false, sw);
         el.style.pointerEvents = "none";
         el.innerHTML = `<svg style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;"><defs>${mStart}${mEnd}</defs>
           <path d="${d}" fill="none" stroke="transparent" stroke-width="14" style="pointer-events:stroke;cursor:pointer;" data-conn-hit="${o.id}"/>
