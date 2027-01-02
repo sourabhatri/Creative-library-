@@ -1427,18 +1427,54 @@
     await ensureFolders();
     boardsIndexFileId = await uploadJsonFile("boards_index.json", boardsFolderId, boardsIndexFileId, boardsMeta);
   }
+  const _linkThumbCache = (() => {
+    try { return JSON.parse(localStorage.getItem("mcl_link_thumbs") || "{}"); } catch { return {}; }
+  })();
+  const _linkThumbInflight = {};
+  function isPreviewableSocialUrl(url) {
+    if (!url || typeof url !== "string") return false;
+    return /pinterest\.|pin\.it|instagram\.com/i.test(url);
+  }
+  async function getLinkPreviewThumb(url) {
+    if (!isPreviewableSocialUrl(url)) return null;
+    if (Object.prototype.hasOwnProperty.call(_linkThumbCache, url)) return _linkThumbCache[url] || null;
+    if (_linkThumbInflight[url]) return _linkThumbInflight[url];
+    _linkThumbInflight[url] = (async () => {
+      try {
+        const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(url)}`);
+        if (!res.ok) { _linkThumbCache[url] = ""; return null; }
+        const data = await res.json();
+        const imgUrl = (data && data.data && ((data.data.image && data.data.image.url) || (data.data.logo && data.data.logo.url))) || "";
+        _linkThumbCache[url] = imgUrl;
+        try { localStorage.setItem("mcl_link_thumbs", JSON.stringify(_linkThumbCache)); } catch {}
+        return imgUrl || null;
+      } catch {
+        _linkThumbCache[url] = "";
+        return null;
+      } finally {
+        delete _linkThumbInflight[url];
+      }
+    })();
+    return _linkThumbInflight[url];
+  }
+
   async function saveBoardDoc(doc) {
     if (!doc || !doc.meta) return;
     await ensureFolders();
     const name = `board_${doc.meta.id}.json`;
     const firstPageObjs = (doc.pages && doc.pages[0] && Array.isArray(doc.pages[0].objects)) ? doc.pages[0].objects : [];
+    const now = Date.now();
+    doc.meta.updatedAt = now;
+    doc.meta.objectCount = firstPageObjs.length;
+    doc.meta.isFavourite = !!(doc.meta.starred || doc.meta.isFavourite);
+    doc.meta.starred = doc.meta.isFavourite;
     const payloadToUpload = Object.assign({}, doc, {
+      meta: Object.assign({}, doc.meta, { updatedAt: now, objectCount: firstPageObjs.length, isFavourite: doc.meta.isFavourite }),
       objects: firstPageObjs.map((o, idx) => webObjToAndroid(o, doc.meta.id, idx))
     });
     const fid = await uploadJsonFile(name, boardsFolderId, boardFileIds[doc.meta.id], payloadToUpload);
     boardFileIds[doc.meta.id] = fid;
     const idx = boardsMeta.findIndex(b => b.id === doc.meta.id);
-    doc.meta.updatedAt = Date.now();
     if (idx >= 0) boardsMeta[idx] = Object.assign({}, boardsMeta[idx], doc.meta);
     else boardsMeta.unshift(doc.meta);
     await saveBoardsIndex();
@@ -1544,7 +1580,10 @@
         thumb.className = "compact-thumb";
         if (yid) thumb.src = `https://img.youtube.com/vi/${yid}/mqdefault.jpg`;
         else if (it.mediaFile && it.contentType === "IMAGE") getMediaUrl(it.mediaFile).then(u => { if (u) thumb.src = u; });
-        else thumb.style.display = "none";
+        else if (isPreviewableSocialUrl(it.url)) {
+          thumb.style.display = "none";
+          getLinkPreviewThumb(it.url).then(u => { if (u) { thumb.src = u; thumb.style.display = ""; } });
+        } else thumb.style.display = "none";
         row.appendChild(thumb);
         const txt = document.createElement("div");
         txt.style.cssText = "flex:1;min-width:0;";
@@ -1582,6 +1621,13 @@
         getMediaUrl(it.mediaFile).then(u => { if (u) aud.src = u; });
         wrap.appendChild(aud);
         card.appendChild(wrap);
+      } else if (isPreviewableSocialUrl(it.url)) {
+        const img = document.createElement("img");
+        img.className = "card-media";
+        img.style.display = "none";
+        img.onerror = () => { img.style.display = "none"; };
+        getLinkPreviewThumb(it.url).then(u => { if (u) { img.src = u; img.style.display = "block"; } });
+        card.appendChild(img);
       }
 
       const body = document.createElement("div");
@@ -1589,8 +1635,9 @@
       if (isPlainNote) {
         body.innerHTML = `<p class="card-note-plain">${escHtml(it.noteBody)}</p>`;
       } else {
+        const showDesc = (it.contentType === "NOTE") ? (it.noteBody || it.description) : "";
         body.innerHTML = `<div class="card-title">${escHtml(it.title || it.url || "Untitled")}</div>
-          ${(it.noteBody || it.description) ? `<p class="card-desc">${escHtml(it.noteBody || it.description)}</p>` : ""}`;
+          ${showDesc ? `<p class="card-desc">${escHtml(showDesc)}</p>` : ""}`;
       }
       const tagsHtml = (it.tags || []).map(t => `<span class="chip-sm">#${escHtml(t)}</span>`).join("");
       const dt = it.createdAt ? new Date(it.createdAt).toLocaleDateString(undefined, { day: "2-digit", month: "short" }) : "";
@@ -2028,21 +2075,38 @@
     const name = parts[parts.length - 1];
     return name && name !== "null" ? name : null;
   }
+  function normPointXY(p) {
+    if (Array.isArray(p)) return [Number(p[0] || 0), Number(p[1] || 0)];
+    if (p && typeof p === "object") return [Number(p.x || 0), Number(p.y || 0)];
+    return [0, 0];
+  }
+  function normCapToWeb(cap, fallback = "NONE") {
+    const c = String(cap || "").trim().toUpperCase();
+    if (!c) return fallback;
+    if (c === "NONE") return "NONE";
+    if (c === "ARROW" || c === "LINE_ARROW") return "LINE_ARROW";
+    if (c === "TRIANGLE") return "TRIANGLE";
+    if (c === "DIAMOND") return "DIAMOND";
+    if (c === "CIRCLE" || c === "DOT") return "CIRCLE";
+    if (c === "LINE") return "NONE";
+    return fallback;
+  }
   function androidObjToWeb(o) {
     const rawType = String(o.type || "RECT").toUpperCase();
-    const isAndroid = ("fillColorArgb" in o) || ("strokeColorArgb" in o) || ("shapeKind" in o);
+    const isAndroid = ("fillColorArgb" in o) || ("strokeColorArgb" in o) || ("shapeKind" in o) || ("endX" in o) || ("fromObjectId" in o) || rawType === "SHAPE" || rawType === "STICKY_NOTE" || rawType === "CONNECTOR" || rawType === "STROKE";
     const sk = String(o.shapeKind || "").toUpperCase();
     let webType = rawType;
     if (rawType === "SHAPE") {
       webType = (sk === "CIRCLE" || sk === "OVAL" || sk === "ELLIPSE") ? "ELLIPSE"
         : (sk === "TRIANGLE" || sk === "POLYGON") ? "POLYGON"
+        : (sk === "STAR") ? "STAR"
         : "RECT";
     } else if (rawType === "STICKY_NOTE") {
       webType = "STICKY";
     } else if (rawType === "CONNECTOR") {
-      webType = "ARROW";
+      webType = (sk === "LINE") ? "LINE" : (o.lineType === "ELBOW" ? "ELBOW_ARROW" : o.lineType === "CURVED" ? "CURVED_ARROW" : "ARROW");
     } else if (rawType === "STROKE") {
-      webType = "PEN";
+      webType = "BRUSH";
     }
     const rawOp = (o.opacity !== undefined && o.opacity !== null) ? Number(o.opacity) : 100;
     const webOp = (isAndroid && rawOp <= 1.0) ? Math.round(rawOp * 100) : rawOp;
@@ -2060,7 +2124,7 @@
     const out = {
       id: o.id || uid("o"),
       type: webType,
-      name: o.name || o.label || rawType || "Layer",
+      name: o.name || o.label || webType || "Layer",
       x: Number(o.x ?? 80),
       y: Number(o.y ?? 120),
       w: Math.max(4, Number(o.w ?? o.width ?? 180)),
@@ -2070,7 +2134,7 @@
       radius: Number(o.radius ?? o.cornerRadius ?? 0),
       fill: webType === "TEXT" ? textHex : fillHex,
       stroke: strokeHex,
-      strokeWidth: Number(o.strokeWidth ?? (webType === "ARROW" || webType === "PEN" ? 3 : 0)),
+      strokeWidth: Number(o.strokeWidth ?? (webType === "ARROW" || webType === "LINE" || webType === "BRUSH" || webType === "PEN" ? 3 : 0)),
       text: o.text || "",
       textColor: textHex,
       fontSize: Number(o.fontSize ?? o.fontSizeSp ?? (webType === "TEXT" ? 20 : 14)),
@@ -2079,33 +2143,49 @@
       locked: !!o.locked,
       hidden: o.visible === false ? true : !!o.hidden,
       mediaFile: mFile,
-      src: o.src || null
+      src: o.src || null,
+      createdAt: Number(o.createdAt || Date.now()),
+      updatedAt: Number(o.updatedAt || Date.now())
     };
-    if (webType === "ARROW") {
-      out.x1 = Number(o.x1 ?? o.x ?? 80);
-      out.y1 = Number(o.y1 ?? o.y ?? 120);
-      out.x2 = Number(o.x2 ?? o.endX ?? (out.x1 + 160));
-      out.y2 = Number(o.y2 ?? o.endY ?? out.y1);
-      out.fromObjectId = o.fromObjectId || null;
-      out.toObjectId = o.toObjectId || null;
-      out.route = o.route || "straight";
-      out.endCap = o.endCap || "arrow";
-      out.startCap = o.startCap || "none";
-      const minX = Math.min(out.x1, out.x2), minY = Math.min(out.y1, out.y2);
+    if (webType === "ARROW" || webType === "LINE" || webType === "ELBOW_ARROW" || webType === "CURVED_ARROW") {
+      const sx = (o.start && typeof o.start.x === "number") ? o.start.x : Number(o.x1 ?? o.x ?? 80);
+      const sy = (o.start && typeof o.start.y === "number") ? o.start.y : Number(o.y1 ?? o.y ?? 120);
+      const ex = (o.end && typeof o.end.x === "number") ? o.end.x : Number(o.x2 ?? o.endX ?? (sx + 160));
+      const ey = (o.end && typeof o.end.y === "number") ? o.end.y : Number(o.y2 ?? o.endY ?? sy);
+      const fromId = (o.start && o.start.nodeId) || o.fromObjectId || null;
+      const toId = (o.end && o.end.nodeId) || o.toObjectId || null;
+      out.start = { x: sx, y: sy, nodeId: fromId || null, magnet: (o.start && o.start.magnet) || "CENTER" };
+      out.end = { x: ex, y: ey, nodeId: toId || null, magnet: (o.end && o.end.magnet) || "CENTER" };
+      out.x1 = sx; out.y1 = sy; out.x2 = ex; out.y2 = ey;
+      out.fromObjectId = fromId || null;
+      out.toObjectId = toId || null;
+      out.lineType = o.lineType || (webType === "ELBOW_ARROW" ? "ELBOW" : webType === "CURVED_ARROW" ? "CURVED" : "STRAIGHT");
+      out.startCap = normCapToWeb(o.startCap, "NONE");
+      out.endCap = normCapToWeb(o.endCap || (webType === "LINE" ? "NONE" : sk || "LINE_ARROW"), webType === "LINE" ? "NONE" : "LINE_ARROW");
+      const minX = Math.min(sx, ex), minY = Math.min(sy, ey);
       out.x = minX; out.y = minY;
-      out.w = Math.max(12, Math.abs(out.x2 - out.x1));
-      out.h = Math.max(12, Math.abs(out.y2 - out.y1));
+      out.w = Math.max(12, Math.abs(ex - sx));
+      out.h = Math.max(12, Math.abs(ey - sy));
+      out.strokeWidth = Math.max(2, Number(o.strokeWidth || 3));
     }
-    if (webType === "PEN" && Array.isArray(o.points) && o.points.length) {
-      const xs = o.points.map(pt => Number(pt.x || 0));
-      const ys = o.points.map(pt => Number(pt.y || 0));
-      const minX = Math.min(...xs), maxX = Math.max(...xs);
-      const minY = Math.min(...ys), maxY = Math.max(...ys);
-      const pad = 6;
-      out.x = minX - pad; out.y = minY - pad;
-      out.w = Math.max(16, (maxX - minX) + pad * 2);
-      out.h = Math.max(16, (maxY - minY) + pad * 2);
-      out.points = o.points.map(pt => ({ x: Number(pt.x || 0) - out.x, y: Number(pt.y || 0) - out.y }));
+    if ((webType === "BRUSH" || webType === "PEN") && Array.isArray(o.points) && o.points.length) {
+      const pairs = o.points.map(normPointXY);
+      const isAlreadyLocal = (!isAndroid && o.x !== undefined && o.y !== undefined && pairs.every(pt => Math.abs(pt[0]) <= Math.max(20, out.w + 20) && Math.abs(pt[1]) <= Math.max(20, out.h + 20)));
+      if (isAlreadyLocal) {
+        out.points = pairs;
+      } else {
+        const xs = pairs.map(pt => pt[0]);
+        const ys = pairs.map(pt => pt[1]);
+        const minX = Math.min(...xs), maxX = Math.max(...xs);
+        const minY = Math.min(...ys), maxY = Math.max(...ys);
+        const pad = 6;
+        out.x = minX - pad; out.y = minY - pad;
+        out.w = Math.max(16, (maxX - minX) + pad * 2);
+        out.h = Math.max(16, (maxY - minY) + pad * 2);
+        out.points = pairs.map(pt => [pt[0] - out.x, pt[1] - out.y]);
+      }
+      out.strokeWidth = Math.max(2, Number(o.strokeWidth || 3));
+      out.closed = !!o.closed;
     }
     return out;
   }
@@ -2113,32 +2193,54 @@
     const wt = String(o.type || "RECT").toUpperCase();
     let aType = "SHAPE";
     let shapeKind = "ROUNDED_RECT";
-    if (wt === "ELLIPSE") { aType = "SHAPE"; shapeKind = "CIRCLE"; }
-    else if (wt === "POLYGON") { aType = "SHAPE"; shapeKind = "TRIANGLE"; }
+    if (wt === "RECT") { aType = "SHAPE"; shapeKind = Number(o.radius || 0) > 2 ? "ROUNDED_RECT" : "RECT"; }
+    else if (wt === "ELLIPSE") { aType = "SHAPE"; shapeKind = "CIRCLE"; }
+    else if (wt === "POLYGON" || wt === "STAR") { aType = "SHAPE"; shapeKind = "ROUNDED_RECT"; }
     else if (wt === "STICKY") { aType = "STICKY_NOTE"; }
     else if (wt === "TEXT") { aType = "TEXT"; }
     else if (wt === "FRAME" || wt === "SECTION") { aType = "FRAME"; }
     else if (wt === "IMAGE") { aType = "IMAGE"; }
-    else if (wt === "AUDIO") { aType = "AUDIO"; }
-    else if (wt === "ARROW" || wt === "LINE") { aType = "CONNECTOR"; shapeKind = "ARROW"; }
-    else if (wt === "PEN") { aType = "STROKE"; }
-    const absPts = (wt === "PEN" && Array.isArray(o.points))
-      ? o.points.map(pt => ({ x: Number(o.x || 0) + Number(pt.x || 0), y: Number(o.y || 0) + Number(pt.y || 0) }))
+    else if (wt === "VIDEO") { aType = "VIDEO"; }
+    else if (wt === "AUDIO") { aType = "STICKY_NOTE"; }
+    else if (wt === "ARROW" || wt === "ELBOW_ARROW" || wt === "CURVED_ARROW") { aType = "CONNECTOR"; shapeKind = (o.endCap === "NONE") ? "LINE" : "ARROW"; }
+    else if (wt === "LINE") { aType = "CONNECTOR"; shapeKind = "LINE"; }
+    else if (wt === "PEN" || wt === "BRUSH" || wt === "STROKE") { aType = "STROKE"; }
+    const absPts = ((wt === "PEN" || wt === "BRUSH" || wt === "STROKE") && Array.isArray(o.points))
+      ? o.points.map(pt => {
+          const [px, py] = normPointXY(pt);
+          return { x: Number(o.x || 0) + px, y: Number(o.y || 0) + py };
+        })
       : [];
+    const isConn = (aType === "CONNECTOR");
+    let sx = Number(o.x || 0), sy = Number(o.y || 0);
+    let ex = Number(o.x2 ?? (sx + Number(o.w || 160))), ey = Number(o.y2 ?? sy);
+    let fromId = o.fromObjectId || "", toId = o.toObjectId || "";
+    if (isConn) {
+      try {
+        const eps = getConnectorEndpoints(o);
+        sx = Number(eps.s.x); sy = Number(eps.s.y);
+        ex = Number(eps.e.x); ey = Number(eps.e.y);
+        if (eps.s.nodeId) fromId = eps.s.nodeId;
+        if (eps.e.nodeId) toId = eps.e.nodeId;
+      } catch {
+        if (o.start && typeof o.start.x === "number") { sx = o.start.x; sy = o.start.y; fromId = o.start.nodeId || fromId; }
+        if (o.end && typeof o.end.x === "number") { ex = o.end.x; ey = o.end.y; toId = o.end.nodeId || toId; }
+      }
+    }
     return {
       id: o.id,
       boardId: boardId || "",
       type: aType,
-      x: Number(o.x || 0),
-      y: Number(o.y || 0),
-      width: Number(o.w || 160),
-      height: Number(o.h || 100),
+      x: isConn ? sx : Number(o.x || 0),
+      y: isConn ? sy : Number(o.y || 0),
+      width: Math.max(4, Number(o.w || 160)),
+      height: Math.max(4, Number(o.h || 100)),
       rotation: Number(o.rotation || 0),
       zIndex: zIndex,
       locked: !!o.locked,
       visible: !o.hidden,
       label: o.name || "",
-      text: o.text || "",
+      text: (wt === "AUDIO" && !o.text) ? ("🎵 " + (o.name || "Audio")) : (o.text || ""),
       fillColorArgb: hexToArgb(o.fill || "#0D99FF"),
       textColorArgb: hexToArgb(wt === "TEXT" ? (o.fill || "#1A1C1B") : (o.textColor || "#1A1C1B"), -15066085),
       strokeColorArgb: hexToArgb(o.stroke || "#0E5A4E", -15836594),
@@ -2150,12 +2252,15 @@
       bold: Number(o.fontWeight || 400) >= 600,
       italic: false,
       shapeKind: shapeKind,
+      lineType: o.lineType || "STRAIGHT",
+      startCap: o.startCap || "NONE",
+      endCap: o.endCap || (shapeKind === "LINE" ? "NONE" : "LINE_ARROW"),
       mediaPath: o.mediaFile || "",
       mediaFile: o.mediaFile || "",
-      fromObjectId: o.fromObjectId || "",
-      toObjectId: o.toObjectId || "",
-      endX: Number(o.x2 ?? (Number(o.x || 0) + Number(o.w || 160))),
-      endY: Number(o.y2 ?? Number(o.y || 0)),
+      fromObjectId: fromId,
+      toObjectId: toId,
+      endX: ex,
+      endY: ey,
       points: absPts,
       comment: "",
       groupId: o.groupId || "",
@@ -2165,10 +2270,23 @@
     };
   }
   function normalizeBoardDoc(raw, fallbackMeta) {
+    const syncMeta = (m) => {
+      const merged = Object.assign({}, fallbackMeta, m || {});
+      if (merged.starred === undefined && merged.isFavourite !== undefined) merged.starred = !!merged.isFavourite;
+      if (merged.isFavourite === undefined && merged.starred !== undefined) merged.isFavourite = !!merged.starred;
+      return merged;
+    };
     if (raw && Array.isArray(raw.pages) && raw.pages.length) {
-      raw.meta = Object.assign({}, fallbackMeta, raw.meta || {});
+      raw.meta = syncMeta(raw.meta);
       raw.pages.forEach(p => {
-        p.objects = (p.objects || []).map(o => ("fillColorArgb" in o || o.type === "SHAPE" || o.type === "STICKY_NOTE" || o.type === "CONNECTOR" || o.type === "STROKE") ? androidObjToWeb(o) : o);
+        p.objects = (p.objects || []).map(o => {
+          const t = String(o.type || "").toUpperCase();
+          const needsNorm = ("fillColorArgb" in o) || ("strokeColorArgb" in o) || ("shapeKind" in o) || ("endX" in o)
+            || t === "SHAPE" || t === "STICKY_NOTE" || t === "CONNECTOR" || t === "STROKE"
+            || ((t === "BRUSH" || t === "PEN") && Array.isArray(o.points) && o.points.length && !Array.isArray(o.points[0]))
+            || ((t === "ARROW" || t === "LINE") && (!o.start || !o.end || String(o.endCap || "").toLowerCase() === "arrow"));
+          return needsNorm ? androidObjToWeb(o) : o;
+        });
         p.comments = p.comments || [];
         p.bg = p.bg || "#E5E5E5";
       });
@@ -2176,7 +2294,7 @@
     }
     const legacyObjs = (raw && Array.isArray(raw.objects)) ? raw.objects.map(androidObjToWeb) : [];
     const bgHex = (raw && raw.meta && typeof raw.meta.bg === "number") ? argbToHex(raw.meta.bg, "#F7F4EE") : "#E5E5E5";
-    return { version: 2, meta: Object.assign({}, fallbackMeta, (raw && raw.meta) || {}), pages: [{ id: uid("p"), name: "Page 1", bg: bgHex, objects: legacyObjs, comments: [] }] };
+    return { version: 2, meta: syncMeta(raw && raw.meta), pages: [{ id: uid("p"), name: "Page 1", bg: bgHex, objects: legacyObjs, comments: [] }] };
   }
 
   async function openBoardEditor(id, preloaded = null) {
@@ -2790,8 +2908,8 @@
           lb.ondblclick = (ev) => { ev.stopPropagation(); const nl = prompt("Connector label:", o.label||""); if (nl !== null) { pushUndo(); o.label = nl; renderCanvas(); } };
           el.appendChild(lb);
         }
-      } else if ((o.type === "BRUSH" || o.type === "PEN") && Array.isArray(o.points) && o.points.length > 1) {
-        const d = o.points.map((p, i) => `${i===0?"M":"L"}${p[0]},${p[1]}`).join(" ") + (o.closed ? " Z" : "");
+      } else if ((o.type === "BRUSH" || o.type === "PEN" || o.type === "STROKE") && Array.isArray(o.points) && o.points.length > 1) {
+        const d = o.points.map((p, i) => { const [px, py] = normPointXY(p); return `${i===0?"M":"L"}${px},${py}`; }).join(" ") + (o.closed ? " Z" : "");
         el.innerHTML = `<svg viewBox="0 0 ${Math.max(4,o.w)} ${Math.max(4,o.h)}" style="width:100%;height:100%;overflow:visible;"><path d="${d}" fill="${o.closed ? (o.fill||"none") : "none"}" stroke="${o.stroke||"#0E5A4E"}" stroke-width="${o.strokeWidth||3}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       }
 
@@ -3731,8 +3849,8 @@
       const ox = o.x - minX, oy = o.y - minY;
       if (o.type === "TEXT") return `<text x="${ox}" y="${oy + (o.fontSize||18)}" fill="${o.fill||"#111"}" font-size="${o.fontSize||18}" font-family="Inter,sans-serif">${escHtml(o.text)}</text>`;
       if (o.type === "ELLIPSE") return `<ellipse cx="${ox+o.w/2}" cy="${oy+o.h/2}" rx="${o.w/2}" ry="${o.h/2}" fill="${o.fill||"#0D99FF"}" opacity="${(o.opacity??100)/100}"/>`;
-      if (o.type === "BRUSH" || o.type === "PEN") {
-        const d = (o.points||[]).map((p,i)=>`${i?"L":"M"}${ox+p[0]},${oy+p[1]}`).join(" ");
+      if (o.type === "BRUSH" || o.type === "PEN" || o.type === "STROKE") {
+        const d = (o.points||[]).map((p,i)=>{ const [px,py]=normPointXY(p); return `${i?"L":"M"}${ox+px},${oy+py}`; }).join(" ");
         return `<path d="${d}" fill="none" stroke="${o.stroke||"#0E5A4E"}" stroke-width="${o.strokeWidth||3}" stroke-linecap="round"/>`;
       }
       return `<rect x="${ox}" y="${oy}" width="${o.w||100}" height="${o.h||60}" rx="${o.radius||0}" fill="${o.fill||"#FFF"}" stroke="${o.stroke||"none"}" stroke-width="${o.strokeWidth||0}" opacity="${(o.opacity??100)/100}"/>`;
